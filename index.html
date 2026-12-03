@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TORI">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>TORI</title>
+<style>
+:root{
+  --bg:#f4f6f9;--card:#fff;--text:#111827;--sub:#6b7280;--line:#e5e7eb;
+  --accent:#2563eb;--up:#0f9d58;--down:#d93025;--warn:#b45309;--warnbg:#fef3c7;
+  --r:14px;--gap:12px;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0b1220;--card:#151d2e;--text:#e5e7eb;--sub:#94a3b8;--line:#243047;
+        --accent:#60a5fa;--up:#34d399;--down:#f87171;--warn:#fbbf24;--warnbg:#3a2e0b}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 16px 8px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.02em}
+.pc{margin-left:auto;font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--sub)}
+.dot.on{background:var(--up)}
+main{padding:0 16px;display:flex;flex-direction:column;gap:var(--gap)}
+.card{background:var(--card);border-radius:var(--r);padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
+.card h2{font-size:13px;color:var(--sub);margin:0 0 8px;font-weight:600}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+.kpi .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.kpi .l{font-size:12px;color:var(--sub)}
+.kpi.warn{background:var(--warnbg)}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--sub)}
+.banner{background:var(--warnbg);color:var(--warn);border-radius:var(--r);padding:12px 16px;font-weight:600}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:10px;padding:12px 14px;min-height:44px;background:var(--accent);color:#fff;font-weight:600;flex:1}
+button.sec{background:transparent;color:var(--accent);border:1px solid var(--line)}
+button.danger{background:var(--down)}
+button.sm{padding:6px 10px;min-height:36px;flex:0 0 auto;font-size:13px}
+button:disabled{opacity:.5}
+.row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row .t{font-weight:600}.row .s{font-size:12px;color:var(--sub)}
+.row .n{text-align:right;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.kv span:nth-child(odd){color:var(--sub)}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);
+  display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav a{flex:1;text-align:center;padding:10px 0;font-size:12px;color:var(--sub);text-decoration:none}
+nav a.on{color:var(--accent);font-weight:700}
+nav a b{display:block;font-size:18px;line-height:1.2}
+input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);margin-bottom:10px}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));background:#111827;color:#fff;
+  border-radius:12px;padding:12px 14px;display:none;z-index:9}
+.empty{color:var(--sub);font-size:13px}
+.err{color:var(--down);font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>TORI</h1><div class="pc" id="pc"><span class="dot"></span><span>—</span></div></header>
+<main id="main"><div class="card empty">読み込み中…</div></main>
+<nav id="nav">
+  <a href="#home" data-tab="home"><b>◎</b>ホーム</a>
+  <a href="#fut" data-tab="fut"><b>↗</b>先物</a>
+  <a href="#swing" data-tab="swing"><b>▤</b>現物</a>
+  <a href="#log" data-tab="log"><b>≡</b>履歴</a>
+</nav>
+<div id="toast"></div>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const sb = supabase.createClient(TORI_CONFIG.SUPABASE_URL, TORI_CONFIG.SUPABASE_ANON_KEY);
+let snap = {}, cmds = [], tab = location.hash.slice(1) || "home";
+
+// ---------- 小道具 ----------
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const yen = (v, sign = true) => v == null || v === "" ? "—" :
+  (sign && v > 0 ? "+" : "") + Math.round(v).toLocaleString("ja-JP") + "円";
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const hm = iso => iso ? new Date(iso).toLocaleString("ja-JP", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "—";
+function toast(t, ms = 3500){ const e = $("#toast"); e.textContent = t; e.style.display = "block";
+  clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", ms); }
+function fmt(v, unit, signed){
+  if (v == null) return "—";
+  if (unit === "円") return yen(v, !!signed);
+  if (typeof v === "number") return v.toLocaleString("ja-JP") + (unit || "");
+  return esc(v) + (unit || "");
+}
+
+// ---------- ログイン ----------
+async function start(){
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return showLogin();
+  await refresh();
+  setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 30000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
+}
+function showLogin(){
+  $("#nav").style.display = "none";
+  $("#main").innerHTML = `<div class="card"><h2>ログイン</h2>
+    <input id="em" type="email" autocomplete="username" placeholder="メールアドレス">
+    <input id="pw" type="password" autocomplete="current-password" placeholder="パスワード">
+    <button id="lg">ログイン</button><p class="err" id="le"></p></div>`;
+  $("#lg").onclick = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
+    if (error) { $("#le").textContent = "ログインできませんでした:" + error.message; return; }
+    $("#nav").style.display = ""; start();
+  };
+}
+
+// ---------- 読み込み ----------
+async function refresh(){
+  const [s, c] = await Promise.all([
+    sb.from("snapshots").select("section,data,updated_at"),
+    sb.from("commands").select("*").order("id", { ascending: false }).limit(30)]);
+  if (s.error) { $("#main").innerHTML = `<div class="card err">読み込めませんでした:${esc(s.error.message)}</div>`; return; }
+  snap = Object.fromEntries((s.data || []).map(r => [r.section, { ...r.data, _at: r.updated_at }]));
+  cmds = c.data || [];
+  render();
+}
+
+// ---------- 操作 ----------
+async function send(kind, target, label){
+  if (!confirm(label + "\n\nよろしいですか?")) return;
+  const { data, error } = await sb.from("commands").insert({ kind, target }).select("id").single();
+  if (error) { toast("送れませんでした:" + error.message); return; }
+  toast("PCに送りました。反映を待っています…", 60000);
+  for (let i = 0; i < 12; i++) {           // 最大60秒待つ
+    await new Promise(r => setTimeout(r, 5000));
+    const r = await sb.from("commands").select("status,result").eq("id", data.id).single();
+    if (r.data && r.data.status !== "new") {
+      toast((r.data.status === "done" ? "反映しました:" : "反映できませんでした:") + (r.data.result || ""));
+      return refresh();
+    }
+  }
+  toast("PCが応答しません。PCが動いているか確かめてください(10分たつと無効になります)", 8000);
+}
+
+// ---------- 描画 ----------
+function pcState(){
+  const st = snap.status, el = $("#pc");
+  if (!st) { el.innerHTML = `<span class="dot"></span><span>データなし</span>`; return false; }
+  const age = (Date.now() - new Date(st._at)) / 60000, on = age < 3;
+  el.innerHTML = `<span class="dot ${on ? "on" : ""}"></span><span>${on ? "PC稼働中" : "PC停止?"} ${hm(st._at)}</span>`;
+  return on;
+}
+const kpisOf = g => (snap.custom?.kpis || []).filter(k => (k.group || "home") === g);
+const listsOf = g => (snap.custom?.lists || []).filter(l => (l.group || "fut") === g);
+
+function kpiHtml(list){
+  if (!list.length) return "";
+  return `<div class="kpis">${list.map(k => {
+    const w = (k.warn_above != null && k.value > k.warn_above) || (k.warn_below != null && k.value < k.warn_below);
+    return `<div class="card kpi ${w ? "warn" : ""}"><div class="l">${esc(k.label)}</div>
+      <div class="v ${k.signed ? cls(k.value) : ""}">${k.error ? '<span class="err">取得失敗</span>' : fmt(k.value, k.unit, k.signed)}</div></div>`;
+  }).join("")}</div>`;
+}
+function listHtml(li){
+  const rows = li.rows || [];
+  const cols = li.columns || (rows[0] ? Object.keys(rows[0]).map(key => ({ key, label: key })) : []);
+  const body = li.error ? `<p class="err">${esc(li.error)}</p>` : !rows.length ? `<p class="empty">ありません</p>` :
+    rows.map(r => `<div class="row"><div class="kv">${cols.map(c =>
+      `<span>${esc(c.label)}</span><span class="${c.signed ? cls(r[c.key]) : ""}">${fmt(r[c.key], c.unit, c.signed)}</span>`).join("")}</div>
+      ${li.actions ? `<div class="btns" style="flex-direction:column">
+        <button class="sm" onclick="send('approve','${esc(li.id)}:${esc(r[li.id_col || "id"])}','承認します')">承認</button>
+        <button class="sm sec" onclick="send('skip','${esc(li.id)}:${esc(r[li.id_col || "id"])}','見送ります')">見送り</button></div>` : ""}</div>`).join("");
+  return `<div class="card"><h2>${esc(li.title)}</h2>${body}</div>`;
+}
+
+function home(){
+  const st = snap.status || {}, on = pcState(), sw = snap.swing?.summary;
+  return `${st.paused ? `<div class="banner">今夜は休みにしています(新しく入らない)</div>` : ""}
+  ${!on && snap.status ? `<div class="banner">PCからの更新が止まっています。表示は ${hm(snap.status._at)} の状態です</div>` : ""}
+  ${kpiHtml(kpisOf("home"))}
+  ${sw ? `<div class="card"><h2>現物ペーパーの成績</h2><div class="kv">
+    <span>回数</span><span>${sw.count}回(勝ち${sw.wins})</span>
+    <span>勝率</span><span>${sw.win_rate ?? "—"}%</span>
+    <span>PF</span><span>${sw.pf ?? "—"}</span>
+    <span>合計</span><span class="${cls(sw.total)}">${yen(sw.total)}</span></div></div>` : ""}
+  <div class="card"><h2>操作</h2><div class="btns">
+    ${st.paused
+      ? `<button class="sec" onclick="send('resume',null,'休みを取り消して、今夜も取引します')">休みを取り消す</button>`
+      : `<button class="danger" onclick="send('pause_tonight',null,'今夜は新しく入らないようにします(持っている建玉はそのまま)')">今夜は休む</button>`}
+    <button class="sec" onclick="send('refresh',null,'PCに最新の状態を送らせます')">今すぐ更新</button></div>
+    <p class="empty">注文はこの画面からは出ません。証券会社のアプリで出してください。</p></div>`;
+}
+function fut(){
+  pcState();
+  const h = kpiHtml(kpisOf("fut")) + listsOf("fut").map(listHtml).join("");
+  return h || `<div class="card empty">先物の表示はPCの設定待ちです(夜に設定します)</div>`;
+}
+function swing(){
+  pcState();
+  const s = snap.swing;
+  if (!s || !s.available) return `<div class="card empty">現物ペーパーの記録はまだありません</div>`;
+  const open = s.open.map(r => `<div class="row"><div><div class="t">${esc(r.code)}</div>
+      <div class="s">${r.status === "FILLED" ? "保有 " + esc(r.entry_date) + " 買い " + fmt(r.entry, "円") : "注文中 逆指値 " + fmt(r.entry_stop, "円")}</div></div>
+      <div class="n">${fmt(r.shares)}株<div class="s">損切り ${fmt(r.stop, "円")}</div></div></div>`).join("") || `<p class="empty">ありません</p>`;
+  const closed = s.closed.map(r => `<div class="row"><div><div class="t">${esc(r.code)}</div>
+      <div class="s">${esc(r.exit_date)} ${esc(r.exit_reason)}</div></div><div class="n ${cls(r.pnl)}">${yen(r.pnl)}</div></div>`).join("") || `<p class="empty">ありません</p>`;
+  return kpiHtml(kpisOf("swing")) + `<div class="card"><h2>保有・注文中</h2>${open}</div>
+    <div class="card"><h2>決済済み(新しい順)</h2>${closed}</div>` + listsOf("swing").map(listHtml).join("");
+}
+function log(){
+  pcState();
+  const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "今すぐ更新" };
+  const st = { new: "待ち", done: "反映", rejected: "無効" };
+  return `<div class="card"><h2>スマホからの操作</h2>${cmds.map(c => `<div class="row"><div>
+    <div class="t">${esc(name[c.kind] || c.kind)} ${esc(c.target || "")}</div><div class="s">${esc(c.result || "")}</div></div>
+    <div class="n">${st[c.status] || c.status}<div class="s">${hm(c.created_at)}</div></div></div>`).join("") || `<p class="empty">ありません</p>`}</div>`;
+}
+
+function render(){
+  const pages = { home, fut, swing, log };
+  $("#main").innerHTML = (pages[tab] || home)();
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+}
+window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; render(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+start();
+</script>
+</body>
+</html>
