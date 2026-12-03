@@ -76,6 +76,11 @@ label{font-size:.8125rem;color:var(--sub);display:flex;flex-direction:column;gap
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:flex;flex-direction:column;justify-content:flex-end}
 .sheet{background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px calc(16px + var(--safe-b));display:flex;flex-direction:column;gap:12px;max-width:560px;width:100%;margin:0 auto}
 .sheet p{margin:0;line-height:1.6}
+details.row{display:block}
+details.row summary{display:flex;align-items:center;gap:12px;list-style:none;cursor:pointer}
+details.row summary::-webkit-details-marker{display:none}
+details.row[open] summary{padding-bottom:6px}
+details.row .note{padding:4px 0 6px}
 .loading{padding:40vh 24px;text-align:center;color:var(--sub)}
 </style>
 </head>
@@ -125,9 +130,10 @@ const ICON = {
   home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
   fut: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
   swing: '<rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="6" width="4" height="14" rx="1"/><rect x="16" y="13" width="4" height="7" rx="1"/>',
+  news: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/>',
   log: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/>'
 };
-const TABS = [["home","ホーム"],["fut","先物"],["swing","現物"],["log","履歴"]];
+const TABS = [["home","ホーム"],["fut","先物"],["swing","現物"],["news","予想"],["log","履歴"]];
 function drawTabbar(){
   const t = $("#tabbar"); t.hidden = false;
   t.innerHTML = TABS.map(([k, n]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ""}>
@@ -264,6 +270,36 @@ function swing(){
   return head("現物") + tiles(kpisOf("swing")) + `<section class="card list"><h2>保有・注文中</h2>${open}</section>
     <section class="card list"><h2>決済済み</h2>${closed}</section>` + listsOf("swing").map(listCard).join("");
 }
+const DIR = { "上昇": "up", "下落": "down" };
+const dirTxt = d => d ? `<span class="${DIR[d] || ""}">${esc(d)}</span>` : "—";
+const whenTxt = iso => { if (!iso) return "日時なし"; const d = new Date(iso);
+  return iso.length <= 10 ? d.toLocaleDateString("ja-JP", {month:"numeric", day:"numeric"})
+    : d.toLocaleString("ja-JP", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"}); };
+const hitMark = v => { if (v === true || /○|的中/.test(String(v))) return '<span class="up">当たり</span>';
+  if (v === false || /×|外れ/.test(String(v))) return '<span class="down">外れ</span>'; return '<span class="sub">—</span>'; };
+function newsRow(i, done){
+  const ai = `AI ${dirTxt(i.ai_dir)}${i.ai_prob != null ? "・上がる確率 " + esc(i.ai_prob) + "%" : ""}${i.ai_range != null ? "・" + fmt(i.ai_range, "円") + "幅" : ""}`;
+  const res = done ? `結果 ${dirTxt(i.actual_dir)}${i.actual_range != null ? " " + yen(i.actual_range, true) : ""}` : (i.consensus ? "市場予想 " + esc(i.consensus) : "");
+  const more = [i.reason && `<p class="note"><b>AIの見立て</b><br>${esc(i.reason)}</p>`,
+                done && i.lesson && `<p class="note"><b>反省</b><br>${esc(i.lesson)}</p>`].filter(Boolean).join("");
+  return `<details class="row news"><summary><div class="main"><span class="name">${esc(i.title)}</span>
+    <span class="sub">${esc(whenTxt(i.at))}${i.confidence ? "・確信度 " + esc(i.confidence) : ""}</span>
+    <span class="sub">${ai}</span>${res ? `<span class="sub">${res}</span>` : ""}</div>
+    ${done ? `<span class="num">${hitMark(i.ai_hit)}</span>` : ""}</summary>${more}</details>`;
+}
+function news(){
+  const n = snap.news;
+  if (!n) return head("予想") + `<p class="empty">まだPCから届いていません(10分ごとに更新)</p>`;
+  const items = n.items || [], s = n.summary || {};
+  const done = items.filter(i => i.actual_dir), wait = items.filter(i => !i.actual_dir);
+  return head("予想")
+    + `<div class="grid"><div class="tile"><span class="l">AIの当たり(直近${s.days}日)</span>
+        <span class="v">${s.rate != null ? s.rate + "%" : "—"}</span></div>
+       <div class="tile"><span class="l">答え合わせ済み</span><span class="v">${s.hits ?? 0}/${s.scored ?? 0}回</span></div></div>`
+    + `<section class="card list"><h2>これからの予想</h2>${wait.map(i => newsRow(i, false)).join("") || '<p class="empty">ありません</p>'}</section>`
+    + `<section class="card list"><h2>答え合わせ</h2>${done.map(i => newsRow(i, true)).join("") || '<p class="empty">ありません</p>'}</section>`
+    + `<p class="note">行を押すと、AIの見立てが開きます。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`;
+}
 function log(){
   const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "最新にする" };
   const st = { new: "待ち", done: "反映", rejected: "取り消し" };
@@ -274,7 +310,7 @@ function log(){
 }
 
 function render(){
-  const pages = { home, fut, swing, log };
+  const pages = { home, fut, swing, news, log };
   $("#app").innerHTML = `<main class="screen">${(pages[tab] || home)()}</main>`;
   drawTabbar();
 }
