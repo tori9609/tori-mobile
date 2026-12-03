@@ -268,7 +268,25 @@ function swing(){
   const closed = s.closed.map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
       <span class="sub">${esc(r.exit_date)}・${esc(r.exit_reason)}</span></div><span class="num ${cls(r.pnl)}">${yen(r.pnl, true)}</span></div>`).join("") || `<p class="empty">ありません</p>`;
   return head("現物") + tiles(kpisOf("swing")) + `<section class="card list"><h2>保有・注文中</h2>${open}</section>
-    <section class="card list"><h2>決済済み</h2>${closed}</section>` + listsOf("swing").map(listCard).join("");
+    <section class="card list"><h2>決済済み</h2>${closed}</section>` + listsOf("swing").map(listCard).join("") + screen();
+}
+const SNAME = { turtle: "タートル", momentum: "モメンタム", minervini: "ミネルヴィニ" };
+const pct = v => v == null ? "—" : Math.round(v * 1000) / 10 + "%";
+function screen(){
+  const sc = snap.screen;
+  if (!sc) return "";
+  const st = (sc.strategies || []).map(r => `<div class="row"><div class="main">
+      <span class="name">${esc(SNAME[r.name] || r.name)} <span class="sub">v${esc(r.version)}</span></span>
+      <span class="sub">${esc(r.trades)}回・勝率 ${pct(r.win_rate)}・PF ${esc(r.pf ?? "—")}(後半 ${esc(r.pf_late ?? "—")})・最大の落ち込み ${pct(r.dd)}</span></div>
+      <span class="num ${cls(r.total)}">${yen(r.total, true)}</span></div>`).join("") || '<p class="empty">ありません</p>';
+  const lg = (sc.ledger || []).map(r => { const code = r.code || r["コード"] || "—";
+      const rest = Object.entries(r).filter(([k]) => !["code", "コード"].includes(k)).slice(0, 6)
+        .map(([k, v]) => `${esc(k)} ${esc(v)}`).join("・");
+      return `<div class="row"><div class="main"><span class="name">${esc(code)}</span><span class="sub">${rest}</span></div></div>`; }).join("")
+    || '<p class="empty">まだありません(週の候補の下ごしらえが動くとたまります)</p>';
+  return `<section class="card list"><h2>手法の検証(過去データ)</h2>${st}</section>
+    <section class="card list"><h2>週の投資候補の台帳</h2>${lg}</section>
+    <p class="note">検証の数字は過去のデータでの試算です。後半のPFが前半より大きく落ちる手法は、合わせ込みのおそれがあります。</p>`;
 }
 const DIR = { "上昇": "up", "下落": "down" };
 const dirTxt = d => d ? `<span class="${DIR[d] || ""}">${esc(d)}</span>` : "—";
