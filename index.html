@@ -376,7 +376,7 @@ function log(){
   return head("履歴") + `<section class="card list">${cmds.map(c => `<div class="row"><div class="main">
     <span class="name">${esc(name[c.kind] || c.kind)}</span><span class="sub">${esc(c.result || "")}</span></div>
     <span class="num">${st[c.status] || esc(c.status)}<br><span class="sub">${esc(mdhm(c.created_at))}</span></span></div>`).join("")
-    || `<p class="empty">スマホからの操作はまだありません</p>`}</section>`;
+    || `<p class="empty">スマホからの操作はまだありません</p>`}</section><p class="note">画面の版 ${APP_VERSION}</p>`;
 }
 
 function render(){
@@ -385,7 +385,9 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; window.scrollTo(0, 0); render(); });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+const APP_VERSION = "v8";
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+  .then(r => r.update()).catch(() => {});
 start();
 </script>
 </body>
