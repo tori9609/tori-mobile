@@ -1,6 +1,6 @@
 // 画面の部品は手元の控えからすぐ開き、新しい版は裏で取ってくる(次に開いたときに切り替わる)。
 // 取引の数字(Supabaseとの通信)はここを通さない。
-const CACHE = "tori-v8";
+const CACHE = "tori-v9";
 const SHELL = ["./", "index.html", "config.js", "manifest.json", "icon-180.png?v=2"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {

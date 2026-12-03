@@ -368,7 +368,34 @@ function news(){
     + `<section class="card list"><h2>答え合わせ</h2>
         <p class="note legend"><span class="up">当たり</span>=AIの予想した方向(上昇・下落・横ばい)が実際と同じ　<span class="down">外れ</span>=違った　判定なし=まだ決められない</p>
         ${done.map(i => newsRow(i, true)).join("") || '<p class="empty">ありません</p>'}</section>`
-    + `<p class="note">行を押すと、AIの見立てが開きます。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`;
+    + `<p class="note">行を押すと、AIの見立てが開きます。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`
+    + research();
+}
+function research(){
+  const r = snap.research || {};
+  let h = "";
+  const rv = r.review;
+  if (rv && rv.advice && rv.advice.length)
+    h += `<section class="card list"><h2>外し方の集計(毎週)</h2>${rv.advice.map(a => `<div class="row"><span class="main">${esc(a)}</span></div>`).join("")}</section>`;
+  const lt = r.latest;
+  if (lt && lt.materials) {
+    const show = ["DGS10", "DEXJPUS", "VIXCLS", "DCOILWTICO", "SP500", "NIKKEI225"];
+    const ms = lt.materials.filter(m => show.includes(m.id));
+    h += `<section class="card list"><h2>今朝の材料</h2>${ms.map(m => `<div class="row"><div class="main"><span class="name">${esc(m.label)}</span>
+      <span class="sub">${esc(m.date)}</span></div><span class="num">${esc(m.value)}<br><span class="sub ${cls(m.change)}">${m.change == null ? "" : (m.change > 0 ? "+" : "") + m.change}</span></span></div>`).join("")}
+      ${(lt.upcoming || []).length ? `<p class="note">この先7日の発表:${lt.upcoming.map(u => esc(u.date.slice(5)) + " " + esc(u.name)).join("、")}</p>` : ""}</section>`;
+  }
+  const bt = r.backtest;
+  if (bt && bt.events) {
+    const rows = Object.entries(bt.events).filter(([, v]) => v.n).map(([k, v]) => {
+      const best = v.best_rule ? `${esc(v.best_rule)} ${v.rules_hit_pct[v.best_rule]}%` : "—";
+      return `<div class="row"><div class="main"><span class="name">${esc(k)}</span>
+        <span class="sub">${v.n}回・翌日の平均の値幅 ${v.avg_abs_move_pct}%・上昇${v.dist_pct.上昇}% 下落${v.dist_pct.下落}% 横ばい${v.dist_pct.横ばい}%</span>
+        <span class="sub">いちばん当たる単純ルール:${best}</span></div></div>`; }).join("");
+    h += `<section class="card list"><h2>過去の答え合わせ(${esc((Object.values(bt.events)[0] || {}).from || "").slice(0, 4)}年〜)</h2>${rows}
+      <p class="note">米国の指標が出た翌日の日経の方向を、単純なルールで当てた割合です。AIの当たりの割合がこれを上回るのが目標です。</p></section>`;
+  }
+  return h;
 }
 function log(){
   const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "最新にする" };
@@ -385,7 +412,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v8";
+const APP_VERSION = "v9";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
