@@ -81,6 +81,7 @@ details.row summary{display:flex;align-items:center;gap:12px;list-style:none;cur
 details.row summary::-webkit-details-marker{display:none}
 details.row[open] summary{padding-bottom:6px}
 details.row .note{padding:4px 0 6px}
+.legend{padding:2px 0 8px;border-bottom:1px solid var(--line)}
 .loading{padding:40vh 24px;text-align:center;color:var(--sub)}
 </style>
 </head>
@@ -90,10 +91,45 @@ details.row .note{padding:4px 0 6px}
 <div id="toast" role="status" hidden></div>
 <div id="sheet"></div>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const sb = supabase.createClient(TORI_CONFIG.SUPABASE_URL, TORI_CONFIG.SUPABASE_ANON_KEY);
+// Supabaseの部品(外部のJS)は使わず、必要な通信だけを直接行う(起動を速くするため)
+const SB = TORI_CONFIG.SUPABASE_URL, KEY = TORI_CONFIG.SUPABASE_ANON_KEY;
+const AUTH = "sb-" + new URL(SB).hostname.split(".")[0] + "-auth-token";   // 以前の部品と同じ場所(ログインを引き継ぐ)
+const CACHE = "tori-cache-v1";
 let snap = {}, cmds = [], tab = location.hash.slice(1) || "home", loaded = false;
+
+const getJSON = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const setJSON = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+async function authPost(path, body){
+  const r = await fetch(`${SB}/auth/v1/${path}`, { method: "POST",
+    headers: { apikey: KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error_description || j.msg || j.message || "ログインできません"); e.status = r.status; throw e; }
+  j.expires_at = j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600);
+  setJSON(AUTH, j);
+  return j;
+}
+let refreshing = null;
+async function token(){
+  const s = getJSON(AUTH);
+  if (!s || !s.access_token) return null;
+  if (s.expires_at * 1000 - Date.now() > 60000) return s.access_token;
+  refreshing = refreshing || authPost("token?grant_type=refresh_token", { refresh_token: s.refresh_token })
+    .then(n => n.access_token)
+    .catch(e => { if (e.status === 400 || e.status === 401) { setJSON(AUTH, null); return null; } return s.access_token; })
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function api(method, path, body, prefer){
+  const t = await token();
+  if (!t) { showLogin(); throw new Error("ログインが必要です"); }
+  const h = { apikey: KEY, Authorization: "Bearer " + t };
+  if (body) h["Content-Type"] = "application/json";
+  if (prefer) h.Prefer = prefer;
+  const r = await fetch(`${SB}/rest/v1/${path}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "通信できません(" + r.status + ")");
+  return r.status === 204 ? null : r.json();
+}
 
 // ---------- 小道具 ----------
 const $ = s => document.querySelector(s);
@@ -142,10 +178,11 @@ function drawTabbar(){
 
 // ---------- ログイン ----------
 async function start(){
-  const { data } = await sb.auth.getSession();
-  if (!data.session) return showLogin();
-  drawTabbar();
-  await refresh();
+  if (!getJSON(AUTH)) return showLogin();
+  const c = getJSON(CACHE);
+  if (c) { snap = c.snap || {}; cmds = c.cmds || []; loaded = true; render(); }   // 前回の表示をすぐ出す
+  else drawTabbar();
+  refresh();
   setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
 }
@@ -157,35 +194,42 @@ function showLogin(){
     <button class="btn primary" id="lg">ログイン</button><p class="err" id="le"></p></div>
     <p class="note">ホーム画面に追加したアプリは、Safariとログインが別です。アプリのほうで1回ログインすれば、次からは開くだけで見られます。</p></main>`;
   $("#lg").onclick = async () => {
-    const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
-    if (error) { $("#le").textContent = error.message === "Invalid login credentials" ? "メールアドレスかパスワードが違います" : error.message; return; }
+    try { await authPost("token?grant_type=password", { email: $("#em").value.trim(), password: $("#pw").value }); }
+    catch (e) { $("#le").textContent = /invalid/i.test(e.message) ? "メールアドレスかパスワードが違います" : e.message; return; }
     start();
   };
 }
 
 // ---------- 読み込み ----------
 async function refresh(){
-  const [s, c] = await Promise.all([
-    sb.from("snapshots").select("section,data,updated_at"),
-    sb.from("commands").select("*").order("id", { ascending: false }).limit(30)]);
-  if (s.error) { if (!loaded) $("#app").innerHTML = `<main class="screen"><p class="err">読み込めませんでした(${esc(s.error.message)})</p></main>`; return; }
-  snap = Object.fromEntries((s.data || []).map(r => [r.section, { ...r.data, _at: r.updated_at }]));
-  cmds = c.data || [];
+  let s, c;
+  try {
+    [s, c] = await Promise.all([api("GET", "snapshots?select=section,data,updated_at"),
+                                api("GET", "commands?select=*&order=id.desc&limit=30")]);
+  } catch (e) {
+    if (!loaded && getJSON(AUTH)) $("#app").innerHTML = `<main class="screen"><p class="err">読み込めませんでした(${esc(e.message)})</p></main>`;
+    else if (loaded) toast("通信できません。前回の表示のままです");
+    return;
+  }
+  snap = Object.fromEntries((s || []).map(r => [r.section, { ...r.data, _at: r.updated_at }]));
+  cmds = c || [];
   loaded = true;
+  setJSON(CACHE, { snap, cmds });
   if (!$("#sheet").innerHTML) render();
 }
 
 // ---------- 操作 ----------
 async function send(kind, target, title, body, okLabel, danger){
   if (!await ask(title, body, okLabel, danger)) return;
-  const { data, error } = await sb.from("commands").insert({ kind, target }).select("id").single();
-  if (error) { toast("送れませんでした"); return; }
+  let id;
+  try { id = (await api("POST", "commands?select=id", { kind, target }, "return=representation"))[0].id; }
+  catch (e) { toast("送れませんでした"); return; }
   toast("PCに送りました", 60000);
   for (let i = 0; i < 12; i++) {           // 最大60秒待つ
     await new Promise(r => setTimeout(r, 5000));
-    const r = await sb.from("commands").select("status,result").eq("id", data.id).single();
-    if (r.data && r.data.status !== "new") {
-      toast(r.data.status === "done" ? "反映しました" : "反映できませんでした:" + (r.data.result || ""), 4000);
+    const r = (await api("GET", `commands?select=status,result&id=eq.${id}`).catch(() => []))[0];
+    if (r && r.status !== "new") {
+      toast(r.status === "done" ? "反映しました" : "反映できませんでした:" + (r.result || ""), 4000);
       return refresh();
     }
   }
@@ -317,11 +361,13 @@ function news(){
   const items = n.items || [], s = n.summary || {};
   const done = items.filter(i => i.actual_dir), wait = items.filter(i => !i.actual_dir);
   return head("予想")
-    + `<div class="grid"><div class="tile"><span class="l">AIの当たり(直近${s.days}日)</span>
+    + `<div class="grid"><div class="tile"><span class="l">AIの当たりの割合(直近${s.days}日)</span>
         <span class="v">${s.rate != null ? s.rate + "%" : "—"}</span></div>
        <div class="tile"><span class="l">答え合わせ済み</span><span class="v">${s.hits ?? 0}/${s.scored ?? 0}回</span></div></div>`
     + `<section class="card list"><h2>これからの予想</h2>${wait.map(i => newsRow(i, false)).join("") || '<p class="empty">ありません</p>'}</section>`
-    + `<section class="card list"><h2>答え合わせ</h2>${done.map(i => newsRow(i, true)).join("") || '<p class="empty">ありません</p>'}</section>`
+    + `<section class="card list"><h2>答え合わせ</h2>
+        <p class="note legend"><span class="up">当たり</span>=AIの予想した方向(上昇・下落・横ばい)が実際と同じ　<span class="down">外れ</span>=違った　判定なし=まだ決められない</p>
+        ${done.map(i => newsRow(i, true)).join("") || '<p class="empty">ありません</p>'}</section>`
     + `<p class="note">行を押すと、AIの見立てが開きます。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`;
 }
 function log(){
