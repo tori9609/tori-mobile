@@ -2,116 +2,158 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0F12" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="TORI">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png?v=2">
 <title>TORI</title>
 <style>
+/* 色と大きさは暮らし帳(style.css)にそろえる */
 :root{
-  --bg:#f4f6f9;--card:#fff;--text:#111827;--sub:#6b7280;--line:#e5e7eb;
-  --accent:#2563eb;--up:#0f9d58;--down:#d93025;--warn:#b45309;--warnbg:#fef3c7;
-  --r:14px;--gap:12px;
+  --accent:#4F46E5;--ink:#16181D;--sub:#5D6370;--bg:#F5F6F8;--card:#FFFFFF;--line:#E6E8EC;--seg:#ECEEF2;
+  --up:#1F8A5B;--down:#C2261B;--warn-bg:#FDF3E1;--warn-ink:#8A4B08;--on-accent:#FFFFFF;
+  --accent-text:var(--accent);--safe-b:env(safe-area-inset-bottom,0px);
 }
-@media (prefers-color-scheme:dark){
-  :root{--bg:#0b1220;--card:#151d2e;--text:#e5e7eb;--sub:#94a3b8;--line:#243047;
-        --accent:#60a5fa;--up:#34d399;--down:#f87171;--warn:#fbbf24;--warnbg:#3a2e0b}
-}
+@media (prefers-color-scheme:dark){:root{
+  --ink:#F1F2F4;--sub:#9EA3AD;--bg:#0E0F12;--card:#17191E;--line:#2A2D34;--seg:#22252B;
+  --up:#2FA572;--down:#FF7A6E;--warn-bg:#3A2A10;--warn-ink:#F5C77E;
+  --accent-text:color-mix(in srgb,var(--accent) 55%,white);color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);
-  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
-  padding:env(safe-area-inset-top) 0 calc(64px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
-header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 16px 8px;display:flex;align-items:center;gap:10px}
-header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.02em}
-.pc{margin-left:auto;font-size:12px;color:var(--sub);display:flex;align-items:center;gap:6px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--sub)}
-.dot.on{background:var(--up)}
-main{padding:0 16px;display:flex;flex-direction:column;gap:var(--gap)}
-.card{background:var(--card);border-radius:var(--r);padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.05)}
-.card h2{font-size:13px;color:var(--sub);margin:0 0 8px;font-weight:600}
-.kpis{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
-.kpi .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.kpi .l{font-size:12px;color:var(--sub)}
-.kpi.warn{background:var(--warnbg)}
-.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--sub)}
-.banner{background:var(--warnbg);color:var(--warn);border-radius:var(--r);padding:12px 16px;font-weight:600}
-.btns{display:flex;gap:10px;flex-wrap:wrap}
-button{font:inherit;border:0;border-radius:10px;padding:12px 14px;min-height:44px;background:var(--accent);color:#fff;font-weight:600;flex:1}
-button.sec{background:transparent;color:var(--accent);border:1px solid var(--line)}
-button.danger{background:var(--down)}
-button.sm{padding:6px 10px;min-height:36px;flex:0 0 auto;font-size:13px}
-button:disabled{opacity:.5}
-.row{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
-.row:first-of-type{border-top:0}
-.row .t{font-weight:600}.row .s{font-size:12px;color:var(--sub)}
-.row .n{text-align:right;font-variant-numeric:tabular-nums}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
-.kv span:nth-child(odd){color:var(--sub)}
-nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);
-  display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav a{flex:1;text-align:center;padding:10px 0;font-size:12px;color:var(--sub);text-decoration:none}
-nav a.on{color:var(--accent);font-weight:700}
-nav a b{display:block;font-size:18px;line-height:1.2}
-input{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);margin-bottom:10px}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));background:#111827;color:#fff;
-  border-radius:12px;padding:12px 14px;display:none;z-index:9}
-.empty{color:var(--sub);font-size:13px}
-.err{color:var(--down);font-size:12px}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+/* 拡大させない:ダブルタップとピンチでの拡大を止める。スクロールはそのまま */
+html{touch-action:pan-x pan-y}
+body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button,.tabbar a{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.screen{min-height:100dvh;padding:calc(env(safe-area-inset-top,0px) + 20px) 16px calc(96px + var(--safe-b));
+  display:flex;flex-direction:column;gap:14px;max-width:560px;margin:0 auto}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+.head small{display:block;font-size:.8125rem;color:var(--sub)}
+h1{margin:0;font-size:1.625rem;font-weight:700}
+h2{margin:0;font-size:.9375rem;font-weight:700}
+.card{background:var(--card);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card.list{padding:8px 16px}
+.card.list h2{padding:8px 0 2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--card);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.tile .l{font-size:.75rem;color:var(--sub)}
+.tile .v{font-size:1.375rem;font-weight:700;font-variant-numeric:tabular-nums}
+.tile.warn{background:var(--warn-bg)}.tile.warn .l{color:var(--warn-ink)}
+.up{color:var(--up)}.down{color:var(--down)}
+.note{font-size:.8125rem;color:var(--sub);margin:0;line-height:1.6}
+.banner{background:var(--warn-bg);color:var(--warn-ink);border-radius:14px;padding:12px 14px;font-size:.875rem;font-weight:700;line-height:1.5}
+.btn{min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:1rem;font-weight:700;padding:0 16px;width:100%}
+.btn.primary{background:var(--accent);border:0;color:var(--on-accent)}
+.btn.danger{background:var(--down);border:0;color:var(--on-accent)}
+.btn.small{min-height:40px;font-size:.875rem;width:auto;padding:0 14px;border-radius:12px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 0;border-top:1px solid var(--line)}
+.card.list h2+.row,.card.list .row:first-child{border-top:0}
+.row .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.row .name{font-size:1rem;font-weight:600}
+.row .sub{font-size:.75rem;color:var(--sub)}
+.row .num{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.row .acts{display:flex;flex-direction:column;gap:6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:.875rem}
+.kv dt{color:var(--sub)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.empty{color:var(--sub);font-size:.875rem;padding:10px 0;margin:0}
+.err{color:var(--down);font-size:.8125rem}
+input{width:100%;min-height:52px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-size:1rem}
+label{font-size:.8125rem;color:var(--sub);display:flex;flex-direction:column;gap:6px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;height:calc(64px + var(--safe-b));padding-bottom:var(--safe-b);
+  background:var(--card);border-top:1px solid var(--line);display:flex;z-index:6}
+.tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  text-decoration:none;color:var(--sub);font-size:.6875rem;font-weight:500;min-height:44px}
+.tabbar a[aria-current=page]{color:var(--accent-text);font-weight:700}
+.tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 16px);transform:translateX(-50%);max-width:calc(100% - 32px);
+  background:var(--ink);color:var(--bg);border-radius:999px;padding:10px 18px;font-size:.875rem;font-weight:700;z-index:20;text-align:center}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:flex;flex-direction:column;justify-content:flex-end}
+.sheet{background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px calc(16px + var(--safe-b));display:flex;flex-direction:column;gap:12px;max-width:560px;width:100%;margin:0 auto}
+.sheet p{margin:0;line-height:1.6}
+.loading{padding:40vh 24px;text-align:center;color:var(--sub)}
 </style>
 </head>
 <body>
-<header><h1>TORI</h1><div class="pc" id="pc"><span class="dot"></span><span>—</span></div></header>
-<main id="main"><div class="card empty">読み込み中…</div></main>
-<nav id="nav">
-  <a href="#home" data-tab="home"><b>◎</b>ホーム</a>
-  <a href="#fut" data-tab="fut"><b>↗</b>先物</a>
-  <a href="#swing" data-tab="swing"><b>▤</b>現物</a>
-  <a href="#log" data-tab="log"><b>≡</b>履歴</a>
-</nav>
-<div id="toast"></div>
+<div id="app"><p class="loading">読み込み中…</p></div>
+<nav class="tabbar" id="tabbar" hidden></nav>
+<div id="toast" role="status" hidden></div>
+<div id="sheet"></div>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const sb = supabase.createClient(TORI_CONFIG.SUPABASE_URL, TORI_CONFIG.SUPABASE_ANON_KEY);
-let snap = {}, cmds = [], tab = location.hash.slice(1) || "home";
+let snap = {}, cmds = [], tab = location.hash.slice(1) || "home", loaded = false;
 
 // ---------- 小道具 ----------
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const yen = (v, sign = true) => v == null || v === "" ? "—" :
-  (sign && v > 0 ? "+" : "") + Math.round(v).toLocaleString("ja-JP") + "円";
-const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
-const hm = iso => iso ? new Date(iso).toLocaleString("ja-JP", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "—";
-function toast(t, ms = 3500){ const e = $("#toast"); e.textContent = t; e.style.display = "block";
-  clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = "none", ms); }
+const num = v => v == null || v === "" ? null : Number(v);
+const yen = (v, signed) => { v = num(v); if (v == null || isNaN(v)) return "—";
+  return (signed && v > 0 ? "+" : "") + Math.round(v).toLocaleString("ja-JP") + "円"; };
+const cls = v => (v = num(v)) > 0 ? "up" : v < 0 ? "down" : "";
+const hm = iso => iso ? new Date(iso).toLocaleTimeString("ja-JP", {hour:"2-digit", minute:"2-digit"}) : "—";
+const mdhm = iso => iso ? new Date(iso).toLocaleString("ja-JP", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"}) : "—";
 function fmt(v, unit, signed){
-  if (v == null) return "—";
-  if (unit === "円") return yen(v, !!signed);
+  if (v == null || v === "") return "—";
+  if (unit === "円") return yen(v, signed);
   if (typeof v === "number") return v.toLocaleString("ja-JP") + (unit || "");
   return esc(v) + (unit || "");
+}
+function toast(t, ms = 3000){ const e = $("#toast"); e.textContent = t; e.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => e.hidden = true, ms); }
+
+// 確認は下から出るシートで(ブラウザの確認ダイアログは使わない)
+function ask(title, body, okLabel, danger){
+  return new Promise(res => {
+    $("#sheet").innerHTML = `<div class="sheet-bg"><div class="sheet"><h2>${esc(title)}</h2><p class="note">${esc(body)}</p>
+      <button class="btn ${danger ? "danger" : "primary"}" id="ok">${esc(okLabel)}</button>
+      <button class="btn" id="ng">やめる</button></div></div>`;
+    const close = v => { $("#sheet").innerHTML = ""; res(v); };
+    $("#ok").onclick = () => close(true); $("#ng").onclick = () => close(false);
+    $(".sheet-bg").onclick = e => { if (e.target.classList.contains("sheet-bg")) close(false); };
+  });
+}
+
+// ---------- 下のメニュー ----------
+const ICON = {
+  home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+  fut: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
+  swing: '<rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="6" width="4" height="14" rx="1"/><rect x="16" y="13" width="4" height="7" rx="1"/>',
+  log: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/>'
+};
+const TABS = [["home","ホーム"],["fut","先物"],["swing","現物"],["log","履歴"]];
+function drawTabbar(){
+  const t = $("#tabbar"); t.hidden = false;
+  t.innerHTML = TABS.map(([k, n]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ""}>
+    <svg viewBox="0 0 24 24">${ICON[k]}</svg>${n}</a>`).join("");
 }
 
 // ---------- ログイン ----------
 async function start(){
   const { data } = await sb.auth.getSession();
   if (!data.session) return showLogin();
+  drawTabbar();
   await refresh();
   setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
 }
 function showLogin(){
-  $("#nav").style.display = "none";
-  $("#main").innerHTML = `<div class="card"><h2>ログイン</h2>
-    <input id="em" type="email" autocomplete="username" placeholder="メールアドレス">
-    <input id="pw" type="password" autocomplete="current-password" placeholder="パスワード">
-    <button id="lg">ログイン</button><p class="err" id="le"></p></div>`;
+  $("#tabbar").hidden = true;
+  $("#app").innerHTML = `<main class="screen"><div class="head"><div><h1>TORI</h1><small>ログイン</small></div></div>
+    <div class="card"><label>メールアドレス<input id="em" type="email" autocomplete="username"></label>
+    <label>パスワード<input id="pw" type="password" autocomplete="current-password"></label>
+    <button class="btn primary" id="lg">ログイン</button><p class="err" id="le"></p></div>
+    <p class="note">ホーム画面に追加したアプリは、Safariとログインが別です。アプリのほうで1回ログインすれば、次からは開くだけで見られます。</p></main>`;
   $("#lg").onclick = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
-    if (error) { $("#le").textContent = "ログインできませんでした:" + error.message; return; }
-    $("#nav").style.display = ""; start();
+    if (error) { $("#le").textContent = error.message === "Invalid login credentials" ? "メールアドレスかパスワードが違います" : error.message; return; }
+    start();
   };
 }
 
@@ -120,109 +162,123 @@ async function refresh(){
   const [s, c] = await Promise.all([
     sb.from("snapshots").select("section,data,updated_at"),
     sb.from("commands").select("*").order("id", { ascending: false }).limit(30)]);
-  if (s.error) { $("#main").innerHTML = `<div class="card err">読み込めませんでした:${esc(s.error.message)}</div>`; return; }
+  if (s.error) { if (!loaded) $("#app").innerHTML = `<main class="screen"><p class="err">読み込めませんでした(${esc(s.error.message)})</p></main>`; return; }
   snap = Object.fromEntries((s.data || []).map(r => [r.section, { ...r.data, _at: r.updated_at }]));
   cmds = c.data || [];
-  render();
+  loaded = true;
+  if (!$("#sheet").innerHTML) render();
 }
 
 // ---------- 操作 ----------
-async function send(kind, target, label){
-  if (!confirm(label + "\n\nよろしいですか?")) return;
+async function send(kind, target, title, body, okLabel, danger){
+  if (!await ask(title, body, okLabel, danger)) return;
   const { data, error } = await sb.from("commands").insert({ kind, target }).select("id").single();
-  if (error) { toast("送れませんでした:" + error.message); return; }
-  toast("PCに送りました。反映を待っています…", 60000);
+  if (error) { toast("送れませんでした"); return; }
+  toast("PCに送りました", 60000);
   for (let i = 0; i < 12; i++) {           // 最大60秒待つ
     await new Promise(r => setTimeout(r, 5000));
     const r = await sb.from("commands").select("status,result").eq("id", data.id).single();
     if (r.data && r.data.status !== "new") {
-      toast((r.data.status === "done" ? "反映しました:" : "反映できませんでした:") + (r.data.result || ""));
+      toast(r.data.status === "done" ? "反映しました" : "反映できませんでした:" + (r.data.result || ""), 4000);
       return refresh();
     }
   }
-  toast("PCが応答しません。PCが動いているか確かめてください(10分たつと無効になります)", 8000);
+  toast("PCから返事がありません。10分たつと取り消されます", 6000);
 }
+window.act = (k, t) => {
+  const A = {
+    pause_tonight: ["今夜は休みますか", "今夜は新しく入りません。持っている建玉と逆指値はそのままです。取引用の通知は情報用へ回します。", "今夜は休む", true],
+    resume: ["休みを取り消しますか", "今夜も、いつもどおり通知します。", "取り消す"],
+    refresh: ["最新の状態にしますか", "PCに、今の状態を送り直してもらいます。", "更新する"],
+    approve: ["この計画を承認しますか", "計画に「採用」と記録します。注文は証券会社のアプリで出してください。", "承認する"],
+    skip: ["この計画を見送りますか", "計画に「見送り」と記録します。", "見送る"]
+  }[k];
+  send(k, t || null, ...A);
+};
 
-// ---------- 描画 ----------
-function pcState(){
-  const st = snap.status, el = $("#pc");
-  if (!st) { el.innerHTML = `<span class="dot"></span><span>データなし</span>`; return false; }
-  const age = (Date.now() - new Date(st._at)) / 60000, on = age < 3;
-  el.innerHTML = `<span class="dot ${on ? "on" : ""}"></span><span>${on ? "PC稼働中" : "PC停止?"} ${hm(st._at)}</span>`;
-  return on;
+// ---------- 画面 ----------
+function pcLine(){
+  const st = snap.status;
+  if (!st) return { on: false, text: "まだPCから届いていません" };
+  const on = (Date.now() - new Date(st._at)) / 60000 < 3;
+  return { on, text: (on ? "PCと接続中" : "PCからの更新が止まっています") + "・" + mdhm(st._at) + " 時点" };
+}
+function head(title){
+  const p = pcLine();
+  return `<div class="head"><div><h1>${title}</h1><small class="${p.on ? "" : "down"}">${esc(p.text)}</small></div></div>`;
 }
 const kpisOf = g => (snap.custom?.kpis || []).filter(k => (k.group || "home") === g);
 const listsOf = g => (snap.custom?.lists || []).filter(l => (l.group || "fut") === g);
-
-function kpiHtml(list){
+function tiles(list){
   if (!list.length) return "";
-  return `<div class="kpis">${list.map(k => {
-    const w = (k.warn_above != null && k.value > k.warn_above) || (k.warn_below != null && k.value < k.warn_below);
-    return `<div class="card kpi ${w ? "warn" : ""}"><div class="l">${esc(k.label)}</div>
-      <div class="v ${k.signed ? cls(k.value) : ""}">${k.error ? '<span class="err">取得失敗</span>' : fmt(k.value, k.unit, k.signed)}</div></div>`;
+  return `<div class="grid">${list.map(k => {
+    const v = num(k.value);
+    const w = (k.warn_above != null && v > k.warn_above) || (k.warn_below != null && v < k.warn_below);
+    return `<div class="tile ${w ? "warn" : ""}"><span class="l">${esc(k.label)}</span>
+      <span class="v ${k.signed ? cls(k.value) : ""}">${k.error ? '<span class="err">取得できません</span>' : fmt(k.value, k.unit, k.signed)}</span></div>`;
   }).join("")}</div>`;
 }
-function listHtml(li){
+function listCard(li){
   const rows = li.rows || [];
   const cols = li.columns || (rows[0] ? Object.keys(rows[0]).map(key => ({ key, label: key })) : []);
-  const body = li.error ? `<p class="err">${esc(li.error)}</p>` : !rows.length ? `<p class="empty">ありません</p>` :
-    rows.map(r => `<div class="row"><div class="kv">${cols.map(c =>
-      `<span>${esc(c.label)}</span><span class="${c.signed ? cls(r[c.key]) : ""}">${fmt(r[c.key], c.unit, c.signed)}</span>`).join("")}</div>
-      ${li.actions ? `<div class="btns" style="flex-direction:column">
-        <button class="sm" onclick="send('approve','${esc(li.id)}:${esc(r[li.id_col || "id"])}','承認します')">承認</button>
-        <button class="sm sec" onclick="send('skip','${esc(li.id)}:${esc(r[li.id_col || "id"])}','見送ります')">見送り</button></div>` : ""}</div>`).join("");
-  return `<div class="card"><h2>${esc(li.title)}</h2>${body}</div>`;
+  const [first, ...rest] = cols;
+  const money = rest.find(c => c.signed);
+  const others = rest.filter(c => c !== money);
+  const body = li.error ? `<p class="err">取得できません</p>` : !rows.length ? `<p class="empty">ありません</p>` :
+    rows.map(r => { const id = esc(li.id) + ":" + esc(r[li.id_col || "id"]);
+      return `<div class="row"><div class="main"><span class="name">${fmt(r[first.key], first.unit)}</span>
+        <span class="sub">${others.map(c => `${esc(c.label)} ${fmt(r[c.key], c.unit)}`).join("・")}</span></div>
+        ${money ? `<span class="num ${cls(r[money.key])}">${fmt(r[money.key], "円", true)}</span>` : ""}
+        ${li.actions ? `<div class="acts"><button class="btn small primary" onclick="act('approve','${id}')">承認</button>
+          <button class="btn small" onclick="act('skip','${id}')">見送り</button></div>` : ""}</div>`; }).join("");
+  return `<section class="card list"><h2>${esc(li.title)}</h2>${body}</section>`;
 }
 
 function home(){
-  const st = snap.status || {}, on = pcState(), sw = snap.swing?.summary;
-  return `${st.paused ? `<div class="banner">今夜は休みにしています(新しく入らない)</div>` : ""}
-  ${!on && snap.status ? `<div class="banner">PCからの更新が止まっています。表示は ${hm(snap.status._at)} の状態です</div>` : ""}
-  ${kpiHtml(kpisOf("home"))}
-  ${sw ? `<div class="card"><h2>現物ペーパーの成績</h2><div class="kv">
-    <span>回数</span><span>${sw.count}回(勝ち${sw.wins})</span>
-    <span>勝率</span><span>${sw.win_rate ?? "—"}%</span>
-    <span>PF</span><span>${sw.pf ?? "—"}</span>
-    <span>合計</span><span class="${cls(sw.total)}">${yen(sw.total)}</span></div></div>` : ""}
-  <div class="card"><h2>操作</h2><div class="btns">
-    ${st.paused
-      ? `<button class="sec" onclick="send('resume',null,'休みを取り消して、今夜も取引します')">休みを取り消す</button>`
-      : `<button class="danger" onclick="send('pause_tonight',null,'今夜は新しく入らないようにします(持っている建玉はそのまま)')">今夜は休む</button>`}
-    <button class="sec" onclick="send('refresh',null,'PCに最新の状態を送らせます')">今すぐ更新</button></div>
-    <p class="empty">注文はこの画面からは出ません。証券会社のアプリで出してください。</p></div>`;
+  const st = snap.status || {}, p = pcLine(), sw = snap.swing?.summary;
+  return head("ホーム")
+  + (st.paused ? `<div class="banner">今夜は休みにしています。新しく入りません</div>` : "")
+  + (!p.on && snap.status ? `<div class="banner">表示は ${esc(mdhm(st._at))} の状態です。PCが動いているか確かめてください</div>` : "")
+  + tiles(kpisOf("home"))
+  + (sw && sw.count ? `<section class="card"><h2>現物ペーパーの成績</h2><dl class="kv">
+      <dt>回数</dt><dd>${sw.count}回(勝ち${sw.wins}回)</dd><dt>勝率</dt><dd>${sw.win_rate ?? "—"}%</dd>
+      <dt>PF</dt><dd>${sw.pf ?? "—"}</dd><dt>合計</dt><dd class="${cls(sw.total)}">${yen(sw.total, true)}</dd></dl></section>` : "")
+  + `<div class="btns">${st.paused
+      ? `<button class="btn" onclick="act('resume')">休みを取り消す</button>`
+      : `<button class="btn" onclick="act('pause_tonight')">今夜は休む</button>`}
+     <button class="btn" onclick="act('refresh')">最新にする</button></div>
+     <p class="note">注文はこの画面からは出ません。証券会社のアプリで出してください。</p>`;
 }
 function fut(){
-  pcState();
-  const h = kpiHtml(kpisOf("fut")) + listsOf("fut").map(listHtml).join("");
-  return h || `<div class="card empty">先物の表示はPCの設定待ちです(夜に設定します)</div>`;
+  const h = tiles(kpisOf("fut")) + listsOf("fut").map(listCard).join("");
+  return head("先物") + (h || `<p class="empty">まだ表示するものがありません</p>`);
 }
 function swing(){
-  pcState();
   const s = snap.swing;
-  if (!s || !s.available) return `<div class="card empty">現物ペーパーの記録はまだありません</div>`;
-  const open = s.open.map(r => `<div class="row"><div><div class="t">${esc(r.code)}</div>
-      <div class="s">${r.status === "FILLED" ? "保有 " + esc(r.entry_date) + " 買い " + fmt(r.entry, "円") : "注文中 逆指値 " + fmt(r.entry_stop, "円")}</div></div>
-      <div class="n">${fmt(r.shares)}株<div class="s">損切り ${fmt(r.stop, "円")}</div></div></div>`).join("") || `<p class="empty">ありません</p>`;
-  const closed = s.closed.map(r => `<div class="row"><div><div class="t">${esc(r.code)}</div>
-      <div class="s">${esc(r.exit_date)} ${esc(r.exit_reason)}</div></div><div class="n ${cls(r.pnl)}">${yen(r.pnl)}</div></div>`).join("") || `<p class="empty">ありません</p>`;
-  return kpiHtml(kpisOf("swing")) + `<div class="card"><h2>保有・注文中</h2>${open}</div>
-    <div class="card"><h2>決済済み(新しい順)</h2>${closed}</div>` + listsOf("swing").map(listHtml).join("");
+  if (!s || !s.available) return head("現物") + `<p class="empty">現物ペーパーの記録はまだありません</p>`;
+  const open = s.open.map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
+      <span class="sub">${r.status === "FILLED" ? esc(r.entry_date) + " 買い " + fmt(r.entry, "円") : "注文中・買いの逆指値 " + fmt(r.entry_stop, "円")}・損切り ${fmt(r.stop, "円")}</span></div>
+      <span class="num">${fmt(r.shares, "株")}</span></div>`).join("") || `<p class="empty">ありません</p>`;
+  const closed = s.closed.map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
+      <span class="sub">${esc(r.exit_date)}・${esc(r.exit_reason)}</span></div><span class="num ${cls(r.pnl)}">${yen(r.pnl, true)}</span></div>`).join("") || `<p class="empty">ありません</p>`;
+  return head("現物") + tiles(kpisOf("swing")) + `<section class="card list"><h2>保有・注文中</h2>${open}</section>
+    <section class="card list"><h2>決済済み</h2>${closed}</section>` + listsOf("swing").map(listCard).join("");
 }
 function log(){
-  pcState();
-  const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "今すぐ更新" };
-  const st = { new: "待ち", done: "反映", rejected: "無効" };
-  return `<div class="card"><h2>スマホからの操作</h2>${cmds.map(c => `<div class="row"><div>
-    <div class="t">${esc(name[c.kind] || c.kind)} ${esc(c.target || "")}</div><div class="s">${esc(c.result || "")}</div></div>
-    <div class="n">${st[c.status] || c.status}<div class="s">${hm(c.created_at)}</div></div></div>`).join("") || `<p class="empty">ありません</p>`}</div>`;
+  const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "最新にする" };
+  const st = { new: "待ち", done: "反映", rejected: "取り消し" };
+  return head("履歴") + `<section class="card list">${cmds.map(c => `<div class="row"><div class="main">
+    <span class="name">${esc(name[c.kind] || c.kind)}</span><span class="sub">${esc(c.result || "")}</span></div>
+    <span class="num">${st[c.status] || esc(c.status)}<br><span class="sub">${esc(mdhm(c.created_at))}</span></span></div>`).join("")
+    || `<p class="empty">スマホからの操作はまだありません</p>`}</section>`;
 }
 
 function render(){
   const pages = { home, fut, swing, log };
-  $("#main").innerHTML = (pages[tab] || home)();
-  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+  $("#app").innerHTML = `<main class="screen">${(pages[tab] || home)()}</main>`;
+  drawTabbar();
 }
-window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; render(); });
+window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; window.scrollTo(0, 0); render(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 start();
 </script>
