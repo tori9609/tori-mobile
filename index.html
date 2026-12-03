@@ -293,8 +293,14 @@ const dirTxt = d => d ? `<span class="${DIR[d] || ""}">${esc(d)}</span>` : "—"
 const whenTxt = iso => { if (!iso) return "日時なし"; const d = new Date(iso);
   return iso.length <= 10 ? d.toLocaleDateString("ja-JP", {month:"numeric", day:"numeric"})
     : d.toLocaleString("ja-JP", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"}); };
-const hitMark = v => { if (v === true || /○|的中/.test(String(v))) return '<span class="up">当たり</span>';
-  if (v === false || /×|外れ/.test(String(v))) return '<span class="down">外れ</span>'; return '<span class="sub">—</span>'; };
+// PCが判定した hit を使う。古いデータには hit がないので、印と向きでも判定する
+const hitOf = i => { if (i.hit === true || i.hit === false) return i.hit;
+  const v = String(i.ai_hit ?? "");
+  if (/[○◯〇⭕]|的中|当たり/.test(v)) return true;
+  if (/[×✕❌]|外れ/.test(v)) return false;
+  return i.ai_dir && i.actual_dir ? i.ai_dir === i.actual_dir : null; };
+const hitMark = i => { const h = hitOf(i);
+  return h === true ? '<span class="up">当たり</span>' : h === false ? '<span class="down">外れ</span>' : '<span class="sub">判定なし</span>'; };
 function newsRow(i, done){
   const ai = `AI ${dirTxt(i.ai_dir)}${i.ai_prob != null ? "・上がる確率 " + esc(i.ai_prob) + "%" : ""}${i.ai_range != null ? "・" + fmt(i.ai_range, "円") + "幅" : ""}`;
   const res = done ? `結果 ${dirTxt(i.actual_dir)}${i.actual_range != null ? " " + yen(i.actual_range, true) : ""}` : (i.consensus ? "市場予想 " + esc(i.consensus) : "");
@@ -303,7 +309,7 @@ function newsRow(i, done){
   return `<details class="row news"><summary><div class="main"><span class="name">${esc(i.title)}</span>
     <span class="sub">${esc(whenTxt(i.at))}${i.confidence ? "・確信度 " + esc(i.confidence) : ""}</span>
     <span class="sub">${ai}</span>${res ? `<span class="sub">${res}</span>` : ""}</div>
-    ${done ? `<span class="num">${hitMark(i.ai_hit)}</span>` : ""}</summary>${more}</details>`;
+    ${done ? `<span class="num">${hitMark(i)}</span>` : ""}</summary>${more}</details>`;
 }
 function news(){
   const n = snap.news;
