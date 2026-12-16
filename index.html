@@ -840,6 +840,34 @@ function improveCard(m){
   if (rv && rv.advice) h += `<p class="sub-h">見直す点</p><p>${esc(rv.advice)}</p>`;
   return h + `</section>`;
 }
+// 買う条件の見直し(PCの tools/entry_review.py):なぜなぜ・原因ごとの案・採用した案の前後(v11.4)
+const ERCLS = { "採用": "go", "前半だけ効いた": "wait", "前半でも効かない": "off" };
+function entryCard(m){
+  const e = m.entry_review;
+  if (!e) return "";
+  const sp = String(e.split || "2022").slice(0, 4);
+  const cell = x => !x ? `<td>—</td>` : `<td class="${cls(x.net)}">${yen(x.net, true)}<span class="sub">${esc(x.trades)}回・勝率${esc(x.win_rate ?? "—")}%・すぐ損切り${esc(x.quick_stops)}回</span></td>`;
+  const ad = e.adopted, b = e.base || {};
+  let h = `<section class="card"><h2>買う条件の見直し</h2>`;
+  if (ad) h += `<div><span class="tag ${ad.verdict?.startsWith("まとめても") ? "go" : "wait"}">${esc(ad.verdict)}</span></div>
+    <p class="lead">${ad.rules.map(esc).join("<br>")}</p>`;
+  else h += `<div><span class="tag off">採用した案なし</span></div><p>どの案も、後半(${sp}年〜)では良くならなかった。買う条件は今のままにする</p>`;
+  h += `<table class="tbl"><thead><tr><th>税引き後</th><th>改善前</th><th>改善後</th></tr></thead><tbody>
+    <tr><th>前半<span class="sub">2018〜${+sp - 1}年・決めた期間</span></th>${cell(b.first)}${cell(ad?.halves?.first)}</tr>
+    <tr><th>後半<span class="sub">${sp}年〜・確かめる期間</span></th>${cell(b.second)}${cell(ad?.halves?.second)}</tr></tbody></table>`;
+  if ((e.why || []).length) h += `<details class="fold"><summary>なぜなぜ(すぐ損切りになった取引)<span aria-hidden="true">›</span></summary>
+    <ul class="note">${e.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul></details>`;
+  if ((e.tests || []).length) h += `<details class="fold" open><summary>原因ごとの案(1つずつ)<span aria-hidden="true">›</span></summary>
+    <table class="tbl"><thead><tr><th>原因と案</th><th>前半の差</th><th>後半の差</th></tr></thead><tbody>
+    ${e.tests.map(t => `<tr><th>${esc(t.cause)}<span class="sub">${esc(t.rule)}</span><span class="tag ${ERCLS[t.verdict] || "off"}">${esc(t.verdict)}</span></th>
+      <td class="${cls(t.first_up)}">${yen(t.first_up, true)}</td><td class="${cls(t.second_up)}">${yen(t.second_up, true)}</td></tr>`).join("")}</tbody></table></details>`;
+  if ((ad?.years || []).length) h += `<details class="fold"><summary>年ごとの改善前と改善後(費用込み・税引き前)<span aria-hidden="true">›</span></summary>
+    <table class="tbl"><thead><tr><th>年</th><th>改善前</th><th>改善後</th></tr></thead><tbody>
+    ${ad.years.map(y => `<tr><th>${esc(y.year)}年</th><td class="${cls(y.base)}">${uv(y.base, "%")}</td><td class="${cls(y.improved)}">${uv(y.improved, "%")}</td></tr>`).join("")}</tbody></table></details>`;
+  if (e.original) h += `<p class="sub-h">考案者の本来の条件とのずれ</p><p class="note">${esc(e.original)}</p>`;
+  h += `<p class="note">${[e.rule, e.costs, e.earnings_note].filter(Boolean).map(esc).join("。")}</p>`;
+  return h + `</section>`;
+}
 function mTradeRow(t){
   const mk = [t.regime, t.cause].filter(Boolean).map(esc).join("・");
   return `<div class="row"><span class="main"><span class="name"><span class="code">${esc(t.code)}</span>${esc(t.name || "")}</span>
@@ -884,7 +912,7 @@ function methodBody(m){
       <p class="note">この手法=その年の初めの資産に対する増減(長期の型は資産の推移、スイングは手じまった年の損益)。悪い年も外さずに出しています。</p></section>`
     : `<section class="card"><h2>年ごとの損益${m.years?.unit ? `(${esc(m.years.unit)})` : ""}</h2>${yearBars(m.years || {})}</section>`;
   if (m.context_note) h += `<section class="card"><p class="note">${esc(m.context_note)}</p></section>`;
-  h += regimeCard(m) + improveCard(m);
+  h += regimeCard(m) + improveCard(m) + entryCard(m);
   h += mTrades(m.trades || {});
   h += `<section class="card"><h2>判定</h2><div>${tag(m.verdict)}</div><p>${esc(m.reason)}</p>
     <p class="note">使う=続けて使う・試す=少ない量で試す・様子見=今は使わない・やめた=使うのをやめた・未検証=成績がまだない。</p></section>`;
@@ -1053,7 +1081,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.3";
+const APP_VERSION = "v11.4";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
