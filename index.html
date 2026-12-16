@@ -311,7 +311,7 @@ window.act = (k, t) => {
     approve: ["この計画を承認しますか", "計画に「採用」と記録します。注文は証券会社のアプリで出してください。", "承認する"],
     skip: ["この計画を見送りますか", "計画に「見送り」と記録します。", "見送る"],
     cand_order: ["指値を入れたと記録しますか", "この画面からは注文しません。SBIのアプリで指値を入れたことを記録します。", "記録する"],
-    cand_skip: ["この候補を見送ると記録しますか", "記録するだけです。あとで成績タブの「決まりを守った回数」に使います。", "記録する"]
+    cand_skip: ["この候補を見送ると記録しますか", "記録するだけです。成績タブの「候補の判断の記録」に数えます。", "記録する"]
   }[k];
   send(k, t || null, ...A);
 };
@@ -789,7 +789,8 @@ function perf(){
   if (pf.decisions && pf.decisions.n)
     h += `<section class="card"><h2>候補の判断の記録</h2><div class="stats">
       ${stat("記録", pf.decisions.n + "回", `指値 ${pf.decisions.order}回・見送り ${pf.decisions.skip}回`)}
-      ${stat("札のとおり", `${pf.decisions.kept}/${pf.decisions.n}回`, "「買う」で指値・それ以外で見送り")}</div></section>`;
+      ${stat("決まりを守った", `${pf.decisions.kept}/${pf.decisions.n}回`, "札が「買う」以外に指値を入れなかった")}</div>
+      <p class="note">候補の詳細の「指値を入れた・見送る」で記録した数です。同じ候補は最後の記録だけを数えます。</p></section>`;
   if (!t.week && !pf.all) h += `<p class="empty">手じまいした取引はまだありません</p>`;
   h += `<p class="note">R=損益÷その取引の損の上限。先物と現物スイングのペーパーの記録から計算します。</p>`;
   return h + `<section class="card list"><h2>スマホからの操作</h2>${cmds.map(c => `<div class="row"><div class="main">
