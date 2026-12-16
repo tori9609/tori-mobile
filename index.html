@@ -147,6 +147,15 @@ details.fold>summary::-webkit-details-marker{display:none}
 .tbl td .sub{display:block;font-size:.6875rem;color:var(--sub);white-space:normal;text-align:left}
 .tbl .lab{white-space:normal;text-align:left}
 .link{background:none;border:0;padding:0;min-height:32px;color:var(--accent-text);font-weight:600;text-align:left;cursor:pointer}
+/* 手法の詳細:年ごとの棒(0の線から上はプラス、下はマイナス) */
+.ybars{width:100%;height:auto;display:block}
+.ybars .base{stroke:var(--line);stroke-width:1}
+.ybars .b{fill:var(--up)}.ybars .b.n{fill:var(--down)}
+.ybars .hit{fill:transparent}
+.ybars text{fill:var(--sub);font-size:10px;font-variant-numeric:tabular-nums}
+.ybars text.v{fill:var(--ink);font-weight:700}
+.lead{font-size:1rem;font-weight:700;line-height:1.6}
+.tag.stop{background:var(--seg);color:var(--down)}
 </style>
 </head>
 <body>
@@ -361,7 +370,7 @@ const nm = v => (v = num(v)) == null || isNaN(v) ? "—" : v.toLocaleString("ja-
 const rTxt = v => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(2) + "R";
 const stat = (l, v, s, c) => `<div class="stat"><span class="l">${l}</span><span class="v ${c || ""}">${v}</span>${s ? `<span class="s">${s}</span>` : ""}</div>`;
 const TAGCLS = { "買う": "go", "待つ": "wait", "見送り": "off", "量を半分": "half", "保有に影響": "hold", "普段どおり": "normal",
-  "使う": "go", "試す": "wait", "様子見": "off", "未検証": "off" };
+  "使う": "go", "試す": "wait", "様子見": "off", "未検証": "off", "やめた": "stop" };
 const tag = t => t ? `<span class="tag ${TAGCLS[t] || "off"}">${esc(t)}</span>` : "";
 const TODO_GO = { danger: "#swing", order: "#swing", event: "#news" };
 function todoCard(list){
@@ -465,8 +474,27 @@ function methodRow(r){
   return `<tr><td class="lab">${label}<span class="sub">${esc(r.group)}${note ? "・" + esc(note) : ""}</span></td>
     <td class="${cls(r.annual)}">${annualTxt(r.annual)}</td><td>${tag(r.verdict)}</td></tr>`;
 }
+// 手法の一覧(PCの区画 methods)。押すと手法の詳細が開く
+const FOLD_V = ["様子見", "やめた"];
+function mRow(m){
+  const s = m.stats || {};
+  const note = m.verdict === "未検証" ? m.reason : s.trades != null && s.trades > 0 && s.trades < 30 ? `回数が少ない(${s.trades}回)` : "";
+  return `<tr><td class="lab"><button class="link" onclick="openMethod('${esc(m.key)}')">${esc(m.label)} ›</button>
+    <span class="sub">${esc(m.kind)}${note ? "・" + esc(note) : ""}</span></td>
+    <td class="${cls(s.annual)}">${annualTxt(s.annual)}</td><td>${tag(m.verdict)}</td></tr>`;
+}
+function methodsNew(){
+  const live = METHODS.filter(m => !FOLD_V.includes(m.verdict)), folded = METHODS.filter(m => FOLD_V.includes(m.verdict));
+  const table = rows => `<table class="tbl"><thead><tr><th>手法</th><th>年あたり</th><th>判定</th></tr></thead><tbody>${rows.map(mRow).join("")}</tbody></table>`;
+  return `<section class="card"><h2>手法の成績</h2>${table(live)}
+    ${folded.length ? `<details class="fold"><summary>様子見・やめた手法(${folded.length})<span aria-hidden="true">›</span></summary>${table(folded)}</details>` : ""}
+    <p class="note">年あたり=過去データでの試算(長期の型は税引き後、スイングは費用込み)。手法の名前を押すと、条件・成績・取引の一覧が開きます。</p></section>`
+    + screenLedger();
+}
 function methods(){
   STRATS = snap.screen?.strategies || [];
+  METHODS = snap.methods?.items || [];
+  if (METHODS.length) return methodsNew();
   const ms = D().methods || [];
   if (!ms.length) return screen();
   const live = ms.filter(r => !r.fold), folded = ms.filter(r => r.fold);
@@ -661,6 +689,89 @@ window.openStrategy = k => {
   document.addEventListener("keydown", escClose);
   $("#sx").focus();
 };
+// ---------- 手法の詳細(PCの区画 methods から。説明文はPCの methods.json) ----------
+let METHODS = [];
+const sgn = v => v > 0 ? "+" : "";
+// 単位つきの値(円・万円・%)
+const uv = (v, u) => (v = num(v)) == null || isNaN(v) ? "—" : u === "円" ? yen(v, true)
+  : sgn(v) + v.toLocaleString("ja-JP", { maximumFractionDigits: 1 }) + (u || "");
+function yearBars(y){
+  const rows = (y.rows || []).filter(r => num(r.value) != null);
+  if (!rows.length) return `<p class="empty">年ごとの数字はまだありません</p>`;
+  const W = 320, H = 170, T = 18, B = 34, L = 4, R = 4, vs = rows.map(r => +r.value);
+  const hi = Math.max(0, ...vs), lo = Math.min(0, ...vs), span = (hi - lo) || 1;
+  const y0 = T + hi / span * (H - T - B), slot = (W - L - R) / rows.length, bw = Math.max(6, Math.min(28, slot * 0.6));
+  const yy = v => T + (hi - v) / span * (H - T - B);
+  const ext = new Set([vs.indexOf(Math.max(...vs)), vs.indexOf(Math.min(...vs))]);   // 数字は一番良い年と悪い年だけ
+  const bars = rows.map((r, i) => { const v = +r.value, x = L + slot * i + (slot - bw) / 2, top = Math.min(yy(v), y0), h = Math.max(1, Math.abs(yy(v) - y0));
+    const label = `${r.year}年 ${uv(v, y.unit)}`;
+    return `<g><title>${esc(label)}</title><rect class="hit" x="${(L + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>
+      <rect class="b ${v < 0 ? "n" : ""}" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3"/>
+      ${ext.has(i) ? `<text class="v" x="${(x + bw / 2).toFixed(1)}" y="${(v < 0 ? top + h + 11 : top - 4).toFixed(1)}" text-anchor="middle">${esc(uv(v, y.unit))}</text>` : ""}
+      <text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${rows.length > 8 ? "'" + String(r.year).slice(2) : esc(r.year)}</text></g>`; }).join("");
+  return `<svg class="ybars" viewBox="0 0 ${W} ${H}" role="img" aria-label="年ごとの損益。${esc(rows.map(r => `${r.year}年 ${uv(r.value, y.unit)}`).join("、"))}">
+    <line class="base" x1="${L}" x2="${W - R}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}"/>${bars}</svg>
+    <details class="fold"><summary>数字で見る<span aria-hidden="true">›</span></summary><table class="tbl"><tbody>
+    ${rows.map(r => `<tr><th>${esc(r.year)}年</th><td class="${cls(r.value)}">${uv(r.value, y.unit)}</td></tr>`).join("")}</tbody></table></details>`;
+}
+function mTradeRow(t){
+  return `<div class="row"><span class="main"><span class="name"><span class="code">${esc(t.code)}</span>${esc(t.name || "")}</span>
+    <span class="sub">${ymd(t.date)}</span></span>
+    <span class="num ${cls(t.pnl)}">${yen(t.pnl, true)}<br><span class="sub">${t.r != null ? rTxt(t.r) : ""}</span></span></div>`;
+}
+function mTrades(tr){
+  const g = [["real", "実際の記録", tr.note_real], ["paper", "ペーパー", tr.note_paper], ["backtest", "検証(過去データ)", tr.note_backtest]];
+  return `<section class="card list"><h2>取引の一覧(新しい順)</h2>${g.map(([k, n, note]) => { const xs = tr[k] || [];
+    return `<p class="sub-h">${n}(${xs.length}件${k === "backtest" && xs.length >= 30 ? "・新しい30件" : ""})</p>
+      ${xs.length ? xs.map(mTradeRow).join("") : `<p class="empty">${esc(note || "まだありません")}</p>`}`; }).join("")}
+    <p class="note">R=損益÷その取引の損の上限(買値と損切りの差×株数)。</p></section>`;
+}
+function mHalves(s){
+  const f = s.first, b = s.second;
+  if (!f && !b) return "";
+  const row = (l, k, fn) => (f?.[k] != null || b?.[k] != null) ? `<tr><th>${l}</th><td>${fn(f?.[k], f)}</td><td>${fn(b?.[k], b)}</td></tr>` : "";
+  return `<table class="tbl"><thead><tr><th></th><th>${esc(f?.label || "前半")}</th><th>${esc(b?.label || "後半")}</th></tr></thead><tbody>
+    ${row("損益", "value", (v, h) => `<span class="${cls(v)}">${uv(v, h?.unit)}</span>`)}
+    ${row("取引", "trades", v => v != null ? esc(v) + "回" : "—")}
+    ${row("勝率", "win_rate", v => v != null ? esc(v) + "%" : "—")}
+    ${(f?.trades != null || b?.trades != null) ? `<tr><th>PF</th><td>${pfTxt(f?.pf, f && { trades: f.trades, win_rate: f.win_rate / 100 })}</td><td>${pfTxt(b?.pf, b && { trades: b.trades, win_rate: b.win_rate / 100 })}</td></tr>` : ""}
+    </tbody></table>`;
+}
+function methodBody(m){
+  const s = m.stats, sc = m.scope || {};
+  let h = `<section class="card"><p class="lead">${esc(m.one_liner)}</p><p class="note"><b>考え方</b><br>${esc(m.idea)}</p></section>
+    <section class="card"><h2>条件</h2><dl class="rule">${(m.conds || []).map(c => `<dt>${esc(c.h)}</dt><dd>${esc(c.t)}</dd>`).join("")}</dl></section>
+    <section class="card"><h2>検証の範囲</h2><dl class="rule">
+      ${[["期間", sc.period], ["対象", sc.market], ["手数料・税", sc.cost], ["お金の決まり", sc.money], ["ほかに", sc.note]].filter(x => x[1])
+        .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></section>`;
+  if (s) h += `<section class="card"><h2>成績</h2><div class="grid">
+      ${tile("回数", s.trades != null ? esc(s.trades) + "回" : "—")}${tile("勝率", s.win_rate != null ? esc(s.win_rate) + "%" : "—")}
+      ${tile("1回あたり", rTxt(s.avg_r), cls(s.avg_r))}${tile("年あたり", annualTxt(s.annual), cls(s.annual))}
+      ${tile("最大の落ち込み", s.max_dd != null ? esc(s.max_dd) + "%" : "—", num(s.max_dd) < 0 ? "down" : "")}</div>
+      ${s.r_note ? `<p class="note">1回あたり:${esc(s.r_note)}</p>` : ""}
+      <p class="sub-h">前半と後半</p>${mHalves(s)}
+      <p class="note">期間を半分に分けて、どちらでも同じように効いたかを見ます。</p></section>`;
+  else h += `<section class="card"><h2>成績</h2><p class="empty">まだ成績がありません</p></section>`;
+  h += `<section class="card"><h2>年ごとの損益${m.years?.unit ? `(${esc(m.years.unit)})` : ""}</h2>${yearBars(m.years || {})}</section>`;
+  h += mTrades(m.trades || {});
+  h += `<section class="card"><h2>判定</h2><div>${tag(m.verdict)}</div><p>${esc(m.reason)}</p>
+    <p class="note">使う=続けて使う・試す=少ない量で試す・様子見=今は使わない・やめた=使うのをやめた・未検証=成績がまだない。</p></section>`;
+  return h;
+}
+window.openMethod = key => {
+  if (!METHODS.length) METHODS = snap.methods?.items || [];
+  const m = METHODS.find(x => x.key === key);
+  if (!m) return;
+  $("#sheet").innerHTML = `<div class="sheet-bg"><div class="sheet tall" role="dialog" aria-modal="true" aria-label="${esc(m.label)}">
+    <div class="sheet-head"><div><h2>${esc(m.label)}</h2><small class="note">${esc(m.kind)} ${tag(m.verdict)}</small></div>
+    <button class="x" id="sx" aria-label="閉じる">×</button></div>
+    ${methodBody(m)}<button class="btn" id="sx2">閉じる</button></div></div>`;
+  document.body.style.overflow = "hidden";
+  $("#sx").onclick = closeSheet; $("#sx2").onclick = closeSheet;
+  $(".sheet-bg").onclick = e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); };
+  document.addEventListener("keydown", escClose);
+  $("#sx").focus();
+};
 const DIR = { "上昇": "up", "下落": "down" };
 const dirTxt = d => d ? `<span class="${DIR[d] || ""}">${esc(d)}</span>` : "—";
 const whenTxt = iso => { if (!iso) return "日時なし"; const d = new Date(iso);
@@ -786,6 +897,12 @@ function perf(){
       ${pf.by_strategy.map(r => `<tr><td class="lab">${esc(r.strategy)}<span class="sub">${esc(r.kind || "")}${r.kept_n ? `・決まりを守った ${r.kept}/${r.kept_n}回` : ""}</span></td>
         <td>${r.n}回</td><td class="${cls(r.avg_r)}">${rTxt(r.avg_r)}</td><td class="${cls(r.pnl)}">${yen(r.pnl, true)}</td></tr>`).join("")}</tbody></table>
       ${pf.by_strategy.some(r => r.n < 30) ? `<p class="note">30回未満の手法は、回数が少ないため参考にとどめる。</p>` : ""}</section>`;
+  METHODS = snap.methods?.items || [];
+  if (METHODS.length)
+    h += `<section class="card list"><h2>手法</h2>${METHODS.map(m => `<button class="row" onclick="openMethod('${esc(m.key)}')" aria-label="${esc(m.label)}の詳しい中身を開く">
+      <span class="main"><span class="name">${esc(m.label)}</span><span class="sub">${esc(m.one_liner)}</span></span>
+      ${tag(m.verdict)}<span class="chev" aria-hidden="true">›</span></button>`).join("")}
+      <p class="note legend" style="border:0;padding-top:6px">押すと、手法の考え方・条件・成績・取引の一覧が開きます。</p></section>`;
   if (pf.decisions && pf.decisions.n)
     h += `<section class="card"><h2>候補の判断の記録</h2><div class="stats">
       ${stat("記録", pf.decisions.n + "回", `指値 ${pf.decisions.order}回・見送り ${pf.decisions.skip}回`)}
@@ -804,7 +921,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11";
+const APP_VERSION = "v11.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
