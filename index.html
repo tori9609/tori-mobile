@@ -17,11 +17,13 @@
   --accent:#4F46E5;--ink:#16181D;--sub:#5D6370;--bg:#F5F6F8;--card:#FFFFFF;--line:#E6E8EC;--seg:#ECEEF2;
   --up:#1F8A5B;--down:#C2261B;--warn-bg:#FDF3E1;--warn-ink:#8A4B08;--on-accent:#FFFFFF;
   --accent-text:var(--accent);--safe-b:env(safe-area-inset-bottom,0px);
+  --s-me:#4F46E5;--s-topix:#B7791F;
   --radius-pill:999px;--radius-tag:6px;--touch:44px;--fs-tag:.75rem;--fs-sec:1.0625rem;
 }
 @media (prefers-color-scheme:dark){:root{
   --ink:#F1F2F4;--sub:#9EA3AD;--bg:#0E0F12;--card:#17191E;--line:#2A2D34;--seg:#22252B;
   --up:#2FA572;--down:#FF7A6E;--warn-bg:#3A2A10;--warn-ink:#F5C77E;
+  --s-me:#7C74F2;--s-topix:#C9922E;
   --accent-text:color-mix(in srgb,var(--accent) 55%,white);color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);
@@ -154,6 +156,14 @@ details.fold>summary::-webkit-details-marker{display:none}
 .ybars .hit{fill:transparent}
 .ybars text{fill:var(--sub);font-size:10px;font-variant-numeric:tabular-nums}
 .ybars text.v{fill:var(--ink);font-weight:700}
+.ybars .me{fill:var(--s-me)}.ybars .tp{fill:var(--s-topix)}
+.legend{display:flex;gap:14px;font-size:.8125rem;color:var(--sub);margin:2px 0 6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.legend .me{background:var(--s-me)}.legend .tp{background:var(--s-topix)}
+.tbl td.c,.tbl th.c{text-align:left}
+.tbl td .sub.amt{text-align:right;white-space:nowrap}
+.tbl th .sub{display:block;font-size:.6875rem;color:var(--sub);font-weight:400;white-space:normal}
+.ctx{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .lead{font-size:1rem;font-weight:700;line-height:1.6}
 .tag.stop{background:var(--seg);color:var(--down)}
 /* 候補の「選ばれた理由」:絞り込みの流れ(上から下へ細くなる) */
@@ -491,12 +501,25 @@ function mRow(m){
     <span class="sub">${esc(m.kind)}${note ? "・" + esc(note) : ""}</span></td>
     <td class="${cls(s.annual)}">${annualTxt(s.annual)}</td><td>${tag(m.verdict)}</td></tr>`;
 }
+const PERSON = "人物の手法";
+// 今日の相場区分と、共通の検証期間(PCの tools/method_context.py)
+function ctxCard(){
+  const c = snap.methods?.context;
+  if (!c) return "";
+  const t = c.today;
+  return `<section class="card"><h2>今日の相場区分</h2>
+    ${t ? `<p class="lead">${esc(t.label)}</p><p class="note">${esc(ymd(t.date))}の終値で判定。TOPIXは200日線から${uv(t.vs_sma_pct, "%")}、値動きの荒さ(年率)${esc(t.vol_pct ?? "—")}%</p>` : ""}
+    <p class="note">検証の期間は、すべての手法で${esc(ymd(c.period?.start))}からにそろえています。改善の試しは${esc(String(c.split || "").slice(0, 4))}年より前で決め、それ以降で確かめます。</p></section>`;
+}
 function methodsNew(){
-  const live = METHODS.filter(m => !FOLD_V.includes(m.verdict)), folded = METHODS.filter(m => FOLD_V.includes(m.verdict));
   const table = rows => `<table class="tbl"><thead><tr><th>手法</th><th>年あたり</th><th>判定</th></tr></thead><tbody>${rows.map(mRow).join("")}</tbody></table>`;
-  return `<section class="card"><h2>手法の成績</h2>${table(live)}
+  const person = METHODS.filter(m => m.kind === PERSON), rest = METHODS.filter(m => m.kind !== PERSON);
+  const live = rest.filter(m => !FOLD_V.includes(m.verdict)), folded = rest.filter(m => FOLD_V.includes(m.verdict));
+  return ctxCard() + `<section class="card"><h2>手法の成績</h2>${table(live)}
     ${folded.length ? `<details class="fold"><summary>様子見・やめた手法(${folded.length})<span aria-hidden="true">›</span></summary>${table(folded)}</details>` : ""}
-    <p class="note">年あたり=過去データでの試算(長期の型は税引き後、スイングは費用込み)。手法の名前を押すと、条件・成績・取引の一覧が開きます。</p></section>`
+    <p class="note">年あたり=過去データでの試算(長期の型は税引き後、スイングは費用込み)。手法の名前を押すと、条件・成績・年ごとの相場との比べ・改善の試しが開きます。</p></section>`
+    + (person.length ? `<section class="card"><h2>人物ごとの手法(${person.length})</h2>${table(person)}
+    <p class="note">本や投資家の考え方を、決まりにして過去データで試したもの。成績が悪いものも隠さずに出しています。</p></section>` : "")
     + screenLedger();
 }
 function methods(){
@@ -741,9 +764,86 @@ function yearBars(y){
     <details class="fold"><summary>数字で見る<span aria-hidden="true">›</span></summary><table class="tbl"><tbody>
     ${rows.map(r => `<tr><th>${esc(r.year)}年</th><td class="${cls(r.value)}">${uv(r.value, y.unit)}</td></tr>`).join("")}</tbody></table></details>`;
 }
+// 年ごとに、この手法とTOPIXを並べる(同じ%の目盛り)。相場と比べて勝てたかが一目で分かるように
+function yearPair(y){
+  const rows = (y.rows || []).filter(r => num(r.value) != null || num(r.topix) != null);
+  const W = 320, H = 180, T = 16, B = 30, L = 4, R = 4;
+  const vs = rows.flatMap(r => [num(r.value), num(r.topix)]).filter(v => v != null);
+  const hi = Math.max(0, ...vs), lo = Math.min(0, ...vs), span = (hi - lo) || 1;
+  const yy = v => T + (hi - v) / span * (H - T - B), y0 = yy(0);
+  const slot = (W - L - R) / rows.length, bw = Math.max(4, Math.min(13, slot * 0.36)), gap = 2;
+  const bar = (v, x, c) => { if (v == null) return ""; const top = Math.min(yy(v), y0), h = Math.max(1, Math.abs(yy(v) - y0));
+    return `<rect class="${c}" x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="2"/>`; };
+  const g = rows.map((r, i) => { const v = num(r.value), t = num(r.topix), cx = L + slot * i + slot / 2;
+    const label = `${r.year}年 この手法 ${p1(v)}・TOPIX ${p1(t)}${r.regime ? "・" + r.regime : ""}`;
+    return `<g><title>${esc(label)}</title><rect class="hit" x="${(L + slot * i).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}"/>
+      ${bar(v, cx - bw - gap / 2, "me")}${bar(t, cx + gap / 2, "tp")}
+      <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${rows.length > 8 ? "'" + String(r.year).slice(2) : esc(r.year)}</text></g>`; }).join("");
+  const svg = `<div class="legend"><span><i class="me"></i>この手法</span><span><i class="tp"></i>TOPIX</span></div>
+    <svg class="ybars" viewBox="0 0 ${W} ${H}" role="img" aria-label="年ごとの騰落。${esc(rows.map(r => `${r.year}年 この手法${uv(r.value, "%")} TOPIX${uv(r.topix, "%")}`).join("、"))}">
+    <line class="base" x1="${L}" x2="${W - R}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}"/>${g}</svg>`;
+  const b = y.beat;
+  const head = b && b.of ? `<p class="lead">TOPIXを上回った年 ${esc(b.won)}/${esc(b.of)}年</p>` : "";
+  const tbl = `<table class="tbl"><thead><tr><th>年・相場区分</th><th>この手法</th><th>TOPIX</th><th class="c">原因</th></tr></thead><tbody>
+    ${rows.map(r => `<tr><th>${esc(r.year)}年<span class="sub">${r.note ? esc(r.note) + "・" : ""}${esc(r.regime || "—")}${r.share ? `<br>${esc(r.share)}` : ""}</span></th>
+      <td class="${cls(r.value)}">${p1(r.value)}${r.amount != null ? `<span class="sub amt">${yen(r.amount, true)}</span>` : ""}</td>
+      <td class="${cls(r.topix)}">${p1(r.topix)}</td><td class="c">${causeTag(r.cause)}</td></tr>`).join("")}</tbody></table>
+    <p class="note">相場区分の下の数字=その年の日数のうち、上昇・横ばい・下落の日の割合と、荒れた日の割合。<br>原因:上回った=TOPIXより良かった・相場=相場全体の下げ・手法=手法の弱点・データ=データや計算の不具合。</p>
+    <details class="fold"><summary>原因の見方(年ごと)<span aria-hidden="true">›</span></summary><dl class="rule">
+    ${rows.filter(r => r.why).map(r => `<dt>${esc(r.year)}年</dt><dd>${esc(r.why)}${r.median != null ? `(全銘柄の中央値 ${uv(r.median, "%")})` : ""}</dd>`).join("")}</dl></details>`;
+  return head + svg + tbl;
+}
+const CAUSECLS = { "なし": "go", "勝ち": "go", "相場": "normal", "手法の弱点": "wait", "相場+手法の弱点": "wait" };
+// 表では短く:相場=相場全体の下げ・手法=手法の弱点・データ=データ・計算の不具合
+const causeShort = c => c === "なし" ? "上回った" : c.replace("手法の弱点", "手法").replace("データ・計算の不具合", "データ");
+const causeTag = c => !c ? "—" : `<span class="tag ${/不具合/.test(c) ? "stop" : CAUSECLS[c] || "off"}">${esc(causeShort(c))}</span>`;
+const p1 = v => (v = num(v)) == null || isNaN(v) ? "—" : sgn(v) + v.toFixed(1) + "%";
+const IMPCLS = { "後半でも効いた": "go", "前半だけ効いた": "wait", "区分では直らない": "wait", "前半でも効かない": "off" };
+function regimeCard(m){
+  const g = m.regimes;
+  if (!g || !(g.rows || []).length) return "";
+  const rule = snap.methods?.context?.rule;
+  const body = g.kind === "days"
+    ? `<table class="tbl"><thead><tr><th>相場区分</th><th>日数</th><th>この手法</th><th>TOPIX</th></tr></thead><tbody>
+      ${g.rows.map(r => `<tr><th>${esc(r.regime)}</th><td>${esc(r.days)}</td><td class="${cls(r.value)}">${uv(r.value, "%")}</td><td class="${cls(r.topix)}">${uv(r.topix, "%")}</td></tr>`).join("")}</tbody></table>
+      <p class="note">その区分の日の騰落の平均を、年あたりに直したもの。</p>`
+    : `<table class="tbl"><thead><tr><th>相場区分</th><th>回数</th><th>勝率</th><th>損益</th><th>1回</th></tr></thead><tbody>
+      ${g.rows.map(r => `<tr><th>${esc(r.regime)}</th><td>${esc(r.trades)}</td><td>${r.win_rate != null ? esc(r.win_rate) + "%" : "—"}</td>
+        <td class="${cls(r.pnl)}">${yen(r.pnl, true)}</td><td class="${cls(r.avg_r)}">${r.avg_r != null ? rTxt(r.avg_r) : "—"}</td></tr>`).join("")}</tbody></table>
+      <p class="note">買った日の前の日の区分で分けています(買う時に分かっていた区分)。</p>`;
+  const cs = m.causes ? Object.entries(m.causes) : [];
+  return `<section class="card"><h2>相場区分ごとの成績</h2>${body}
+    ${cs.length ? `<p class="sub-h">取引ごとの原因</p><div class="ctx">${cs.map(([k, n]) => `${causeTag(k)}<span class="sub">${esc(n)}件</span>`).join("")}</div>` : ""}
+    ${m.data_checks ? `<p class="note">データの点検:${esc(m.data_checks.checked)}件のうち、値の飛びや買値のずれの印は${esc(m.data_checks.flags)}件。</p>` : ""}
+    ${rule ? `<details class="fold"><summary>相場区分の決め方<span aria-hidden="true">›</span></summary><p class="note">${esc(rule)}</p></details>` : ""}</section>`;
+}
+function improveCard(m){
+  const im = m.improve, rv = m.review;
+  if (!im && !rv) return "";
+  let h = `<section class="card"><h2>改善の試し</h2>`;
+  if (im){
+    h += `<div>${im.verdict ? `<span class="tag ${IMPCLS[im.verdict] || "off"}">${esc(im.verdict)}</span>` : ""}</div>
+      ${im.rule ? `<p class="lead">${esc(im.rule)}</p>` : ""}<p>${esc(im.why || "")}</p>`;
+    const b = im.base || {}, a = im.improved;
+    const cell = x => !x ? `<td>—</td>` : `<td class="${cls(x.annual ?? x.pnl)}">${x.annual != null ? "年" + uv(x.annual, "%") : ""}
+      ${x.pnl != null ? `<span class="sub amt">${yen(x.pnl, true)}${x.trades != null ? "・" + esc(x.trades) + "回" : ""}</span>` : ""}</td>`;
+    const sp = String(snap.methods?.context?.split || "2022").slice(0, 4);
+    if (b.first || b.second) h += `<table class="tbl"><thead><tr><th></th><th>改善前</th><th>改善後</th></tr></thead><tbody>
+      <tr><th>前半<span class="sub">2018〜${+sp - 1}年・決めた期間</span></th>${cell(b.first)}${cell(a?.first)}</tr>
+      <tr><th>後半<span class="sub">${sp}年〜・確かめる期間</span></th>${cell(b.second)}${cell(a?.second)}</tr></tbody></table>`;
+    if ((im.years || []).length) h += `<details class="fold"><summary>年ごとの改善前と改善後<span aria-hidden="true">›</span></summary>
+      <table class="tbl"><thead><tr><th>年</th><th>改善前</th><th>改善後</th></tr></thead><tbody>
+      ${im.years.map(y => `<tr><th>${esc(y.year)}年</th><td class="${cls(y.base)}">${uv(y.base, "%")}</td><td class="${cls(y.improved)}">${uv(y.improved, "%")}</td></tr>`).join("")}</tbody></table></details>`;
+    if (im.note) h += `<p class="note">${esc(im.note)}</p>`;
+    h += `<p class="note">改善は前半の結果だけで決め、使っていない後半で効くかを確かめます。後半で効かない案は、過去に合わせすぎとみて使いません。</p>`;
+  }
+  if (rv && rv.advice) h += `<p class="sub-h">見直す点</p><p>${esc(rv.advice)}</p>`;
+  return h + `</section>`;
+}
 function mTradeRow(t){
+  const mk = [t.regime, t.cause].filter(Boolean).map(esc).join("・");
   return `<div class="row"><span class="main"><span class="name"><span class="code">${esc(t.code)}</span>${esc(t.name || "")}</span>
-    <span class="sub">${ymd(t.date)}</span></span>
+    <span class="sub">${t.entry ? ymd(t.entry) + "→" : ""}${ymd(t.date)}${mk ? "・" + mk : ""}</span></span>
     <span class="num ${cls(t.pnl)}">${yen(t.pnl, true)}<br><span class="sub">${t.r != null ? rTxt(t.r) : ""}</span></span></div>`;
 }
 function mTrades(tr){
@@ -779,7 +879,12 @@ function methodBody(m){
       <p class="sub-h">前半と後半</p>${mHalves(s)}
       <p class="note">期間を半分に分けて、どちらでも同じように効いたかを見ます。</p></section>`;
   else h += `<section class="card"><h2>成績</h2><p class="empty">まだ成績がありません</p></section>`;
-  h += `<section class="card"><h2>年ごとの損益${m.years?.unit ? `(${esc(m.years.unit)})` : ""}</h2>${yearBars(m.years || {})}</section>`;
+  const paired = (m.years?.rows || []).some(r => r.topix !== undefined);
+  h += paired ? `<section class="card"><h2>年ごとの成績とTOPIX(%)</h2>${yearPair(m.years)}
+      <p class="note">この手法=その年の初めの資産に対する増減(長期の型は資産の推移、スイングは手じまった年の損益)。悪い年も外さずに出しています。</p></section>`
+    : `<section class="card"><h2>年ごとの損益${m.years?.unit ? `(${esc(m.years.unit)})` : ""}</h2>${yearBars(m.years || {})}</section>`;
+  if (m.context_note) h += `<section class="card"><p class="note">${esc(m.context_note)}</p></section>`;
+  h += regimeCard(m) + improveCard(m);
   h += mTrades(m.trades || {});
   h += `<section class="card"><h2>判定</h2><div>${tag(m.verdict)}</div><p>${esc(m.reason)}</p>
     <p class="note">使う=続けて使う・試す=少ない量で試す・様子見=今は使わない・やめた=使うのをやめた・未検証=成績がまだない。</p></section>`;
@@ -948,7 +1053,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.2";
+const APP_VERSION = "v11.3";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
