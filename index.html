@@ -156,6 +156,14 @@ details.fold>summary::-webkit-details-marker{display:none}
 .ybars text.v{fill:var(--ink);font-weight:700}
 .lead{font-size:1rem;font-weight:700;line-height:1.6}
 .tag.stop{background:var(--seg);color:var(--down)}
+/* 候補の「選ばれた理由」:絞り込みの流れ(上から下へ細くなる) */
+.funnel{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.funnel li{display:flex;flex-direction:column;gap:3px}
+.funnel .lb{display:flex;justify-content:space-between;gap:8px;font-size:.8125rem;color:var(--sub)}
+.funnel .lb b{color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.funnel .bar{height:14px;margin:0 auto;border-radius:4px;background:color-mix(in srgb,var(--accent) 35%,var(--card))}
+.funnel li.fin .bar{background:var(--accent)}
+.funnel li.fin .lb{color:var(--ink);font-weight:700}
 </style>
 </head>
 <body>
@@ -538,6 +546,28 @@ function sparkSvg(c){
       <text class="${l.k === "b" ? "b" : ""}" x="${W - R + 8}" y="${(l.ly + 4).toFixed(1)}">${l.n} ${nm(l.v)}</text>`).join("")}
     <polyline class="px" points="${path}"/></svg>`;
 }
+// 選ばれた理由:手法(押すと手法の詳細)・通った条件と実際の値・絞り込みの流れ。記録のない候補は別の手法で埋めない
+function funnelList(f){
+  const top = Math.max(1, ...f.map(s => num(s.count) || 0));
+  return `<ol class="funnel" aria-label="絞り込みの流れ">${f.map((s, i) => { const n = num(s.count);
+    const w = n == null ? 0 : Math.max(4, Math.round(n / top * 100));
+    return `<li class="${i === f.length - 1 ? "fin" : ""}"><span class="lb"><span>${esc(s.step)}</span><b>${n == null ? "—" : n + "銘柄"}</b></span>
+      <span class="bar" style="width:${w}%"></span></li>`; }).join("")}</ol>`;
+}
+function selCard(c){
+  const s = c.selection;
+  if (!s) return `<section class="card"><h2>選ばれた理由</h2><p class="empty">選んだ手法の記録なし</p>
+    <p class="note">この候補の週は、選び方を記録する前でした。</p></section>`;
+  if (!METHODS.length) METHODS = snap.methods?.items || [];
+  const m = METHODS.find(x => x.key === s.method);
+  const name = m ? `<button class="link" onclick="closeSheet();openMethod('${esc(m.key)}')">${esc(m.label)} ›</button>` : esc(s.method || "");
+  const li = s.checks.map(x => `<li class="${x.ok ? "ok" : "ng"}"><span class="m">${x.ok ? "✓" : "!"}</span>
+    <span>${esc(x.cond)} ${esc(x.value)}(基準 ${esc(x.rule)})</span></li>`).join("");
+  return `<section class="card"><h2>選ばれた理由</h2><div>${name}</div>
+    ${li ? `<ul class="checks">${li}</ul>` : `<p class="note">この銘柄は下ごしらえの表になく、条件の値は残っていません。</p>`}
+    ${(s.funnel || []).length ? `<p class="sub-h">絞り込みの流れ</p>${funnelList(s.funnel)}` : ""}
+    <p class="note">${s.made_at ? esc(mdhm(s.made_at)) + "の下ごしらえの記録。" : ""}最後の段階は、AIが材料と業績を読んで選んだ数です。</p></section>`;
+}
 function candBody(c){
   const ok = (c.checks_ok || []).map(t => `<li class="ok"><span class="m">✓</span><span>${esc(t)}</span></li>`);
   const ng = [...(c.danger ? [`危険サインA(${c.danger})が出ている`] : []), ...(c.checks_warn || [])]
@@ -547,7 +577,6 @@ function candBody(c){
     c.deadline ? `${md(c.deadline)}(期限)までに指値で買えなければ取り消す` : "",
     c.target != null ? `${price(c.target)}(利確の目安)に届いたら売りを考える` : "",
     c.note || ""].filter(Boolean);
-  const meth = (D().methods || []).find(r => r.group === "スイング" && !r.fold);
   const canRec = !!D().can_record;   // 記録の受け口がPCにあるときだけボタンを出す
   return `<section class="card"><h2>ひとことで</h2><p>${esc(c.reason || c.why)}</p>${c.reason ? `<p class="note">${esc(c.why)}</p>` : ""}</section>
     <section class="card"><h2>価格の逆算</h2>${sparkSvg(c)}
@@ -556,9 +585,7 @@ function candBody(c){
       ${c.price != null ? `<br>今の値 ${price(c.price)}(${md(c.price_date)}の終値)` : ""}</p></section>
     <section class="card"><h2>買う前の確認</h2><ul class="checks">${[...ng, ...ok].join("")}</ul></section>
     <section class="card"><h2>やめる条件</h2><ul class="checks">${stops.map(t => `<li><span class="m">・</span><span>${esc(t)}</span></li>`).join("")}</ul></section>
-    ${meth ? `<section class="card"><h2>この手法の過去</h2><div class="stats">${stat("年あたり", annualTxt(meth.annual), esc(meth.label), cls(meth.annual))}
-      ${stat("取引", meth.trades != null ? meth.trades + "回" : "—")}${stat("判定", esc(meth.verdict))}</div>
-      <p class="note">現物スイング(決算の後の動きを狙う)の過去データでの試算です。</p></section>` : ""}
+    ${selCard(c)}
     ${canRec ? `<div class="btns"><button class="btn primary" onclick="recCand('cand_order')">指値を入れた</button>
       <button class="btn" onclick="recCand('cand_skip')">見送る</button></div>` : ""}
     <p class="note">注文はSBIのアプリで出す。${canRec ? "ボタンは記録だけ。" : ""}</p>`;
@@ -921,7 +948,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.1";
+const APP_VERSION = "v11.2";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
