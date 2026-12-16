@@ -382,7 +382,7 @@ function moneyCard(m){
 function holdRow(h){
   const to = num(h.to_stop_pct);
   return `<div class="row"><div class="main"><span class="name"><span class="code">${esc(h.code)}</span>${esc(h.name || "")}</span>
-    <span class="sub">${h.danger ? `<span class="down">危険サインA(${esc(h.danger)})</span>・` : ""}${h.entry != null ? "取得 " + price(h.entry) + "・" : ""}損切り ${price(h.stop)}・${fmt(h.shares, "株")}</span></div>
+    <span class="sub">${h.danger ? `<span class="down">危険サインA(${esc(h.danger)})</span>・` : ""}${h.entry != null ? "取得 " + price(h.entry) + "・" : ""}${h.stop != null ? "損切り " + price(h.stop) : "損切り未設定"}・${fmt(h.shares, "株")}</span></div>
     <span class="num">${to != null ? `<span class="${to > -3 ? "down" : ""}">損切りまで ${to}%</span>` : "—"}<br>
     <span class="sub ${cls(h.pnl)}">${h.pnl != null ? yen(h.pnl, true) : ""}</span></span></div>`;
 }
@@ -716,10 +716,12 @@ function accCard(s){
       <span class="v">${s.rate != null ? s.rate + "%" : "—"}</span></div>
      <div class="tile"><span class="l">答え合わせ済み</span><span class="v">${s.hits ?? 0}/${s.scored ?? 0}回</span></div></div>`;
   const p = a.paired;
-  return `<section class="card"><h2>当たりの割合(直近${esc(s.days)}日)</h2><div class="stats">
-    ${stat("AIの当たり", rateTxt(a.ai.hits, a.ai.n), `${a.ai.hits}/${a.ai.n}回`)}
-    ${a.simple ? stat("単純ルールの当たり", rateTxt(a.simple.hits, a.simple.n), `${a.simple.hits}/${a.simple.n}回`) : ""}</div>
-    ${p ? `<p class="note">同じ${p.n}回で比べると、AI ${p.ai}回・単純ルール ${p.simple}回の当たり。</p>` : ""}
+  // 単純ルールと比べられる行があれば、同じ行(同じ回数)どうしで比べる。AIだけの数は下に添える
+  const body = p
+    ? stat("AIの当たり", rateTxt(p.ai, p.n), `${p.ai}/${p.n}回`) + stat("単純ルールの当たり", rateTxt(p.simple, p.n), `${p.simple}/${p.n}回`)
+    : stat("AIの当たり", rateTxt(a.ai.hits, a.ai.n), `${a.ai.hits}/${a.ai.n}回`);
+  return `<section class="card"><h2>当たりの割合(直近${esc(s.days)}日)</h2><div class="stats">${body}</div>
+    ${p ? `<p class="note">単純ルール(前日と同じ向き)と答えが出た同じ${p.n}回で比べています。AIだけなら ${a.ai.hits}/${a.ai.n}回(${rateTxt(a.ai.hits, a.ai.n)})。</p>` : ""}
     ${a.few ? `<p class="note"><span class="tag wait">回数が少ない</span> ${esc(a.few_at)}回を超えるまでは参考にとどめる。</p>` : ""}</section>`;
 }
 function news(){
