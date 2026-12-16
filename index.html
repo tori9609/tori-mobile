@@ -17,6 +17,7 @@
   --accent:#4F46E5;--ink:#16181D;--sub:#5D6370;--bg:#F5F6F8;--card:#FFFFFF;--line:#E6E8EC;--seg:#ECEEF2;
   --up:#1F8A5B;--down:#C2261B;--warn-bg:#FDF3E1;--warn-ink:#8A4B08;--on-accent:#FFFFFF;
   --accent-text:var(--accent);--safe-b:env(safe-area-inset-bottom,0px);
+  --radius-pill:999px;--radius-tag:6px;--touch:44px;--fs-tag:.75rem;--fs-sec:1.0625rem;
 }
 @media (prefers-color-scheme:dark){:root{
   --ink:#F1F2F4;--sub:#9EA3AD;--bg:#0E0F12;--card:#17191E;--line:#2A2D34;--seg:#22252B;
@@ -83,6 +84,32 @@ details.row[open] summary{padding-bottom:6px}
 details.row .note{padding:4px 0 6px}
 .legend{padding:2px 0 8px;border-bottom:1px solid var(--line)}
 .loading{padding:40vh 24px;text-align:center;color:var(--sub)}
+/* 予想タブの区切り(個別株・先物・FX) */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0}
+.chip{min-height:var(--touch);padding:0 16px;border-radius:var(--radius-pill);border:0;background:var(--seg);font-size:.875rem;font-weight:700;white-space:nowrap}
+.chip .cnt{color:var(--sub);font-weight:500;margin-left:4px}
+.sec-title{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:10px 2px -4px;font-size:var(--fs-sec);font-weight:700;
+  scroll-margin-top:calc(env(safe-area-inset-top,0px) + 12px)}
+.sec-title .cnt{font-size:.8125rem;color:var(--sub);font-weight:500}
+.sub-h{margin:0;padding:12px 0 2px;font-size:.8125rem;font-weight:700;color:var(--sub)}
+.card.list .sub-h+.row{border-top:0}
+.code{display:inline-block;margin-right:6px;padding:1px 6px;border-radius:var(--radius-tag);background:var(--seg);color:var(--accent-text);
+  font-size:var(--fs-tag);font-weight:700;font-variant-numeric:tabular-nums;vertical-align:1px}
+/* 手法の検証:押せる行と、下から開く詳細 */
+button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);text-align:left;cursor:pointer}
+.chev{color:var(--sub);font-size:1.25rem;line-height:1}
+.badge{font-size:var(--fs-tag);padding:2px 10px;border-radius:var(--radius-pill);background:var(--warn-bg);color:var(--warn-ink);font-weight:700;white-space:nowrap}
+.sheet.tall{max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sheet-head h2{font-size:1.25rem}
+.x{flex:none;width:var(--touch);height:var(--touch);border-radius:var(--radius-pill);border:0;background:var(--seg);font-size:1.25rem;line-height:1}
+.tbl{width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+.tbl th,.tbl td{padding:8px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left}
+.tbl thead th{border-top:0;color:var(--sub);font-weight:600;font-size:var(--fs-tag)}
+.tbl tbody th{color:var(--sub);font-weight:500}
+.rule{margin:0}.rule dt{font-size:.8125rem;font-weight:700;color:var(--sub)}
+.rule dd{margin:2px 0 12px;font-size:.9375rem;line-height:1.65}.rule dd:last-child{margin-bottom:0}
 </style>
 </head>
 <body>
@@ -314,24 +341,115 @@ function swing(){
   return head("現物") + tiles(kpisOf("swing")) + `<section class="card list"><h2>保有・注文中</h2>${open}</section>
     <section class="card list"><h2>決済済み</h2>${closed}</section>` + listsOf("swing").map(listCard).join("") + screen();
 }
-const SNAME = { turtle: "タートル", momentum: "モメンタム", minervini: "ミネルヴィニ" };
-const pct = v => v == null ? "—" : Math.round(v * 1000) / 10 + "%";
+// 手法の名前はPCが送る(label)。古いデータで名前がないときだけ、ここの呼び名を使う
+const SNAME = { turtle: "タートル", momentum: "モメンタム", minervini: "ミネルヴィニ", canslim: "CAN-SLIM", kiyohara: "清原達郎式" };
+const sName = r => r.label || SNAME[r.name] || r.name;
+const pct = v => v == null || v === "" || isNaN(v) ? "—" : Math.round(v * 1000) / 10 + "%";
+const price = v => (v = num(v)) == null || isNaN(v) ? "—" : v.toLocaleString("ja-JP", { maximumFractionDigits: 1 }) + "円";
+const ymd = d => d ? String(d).replaceAll("-", "/") : "—";
+// PFが出ない(負けが0回)ときは「負けなし」と書く
+const pfTxt = (pf, h) => pf != null ? esc(pf) : h && h.trades && h.win_rate === 1 ? "負けなし" : "—";
+let STRATS = [];
 function screen(){
   const sc = snap.screen;
   if (!sc) return "";
-  const st = (sc.strategies || []).map(r => `<div class="row"><div class="main">
-      <span class="name">${esc(SNAME[r.name] || r.name)} <span class="sub">v${esc(r.version)}</span></span>
-      <span class="sub">${esc(r.trades)}回・勝率 ${pct(r.win_rate)}・PF ${esc(r.pf ?? "—")}(後半 ${esc(r.pf_late ?? "—")})・最大の落ち込み ${pct(r.dd)}</span></div>
-      <span class="num ${cls(r.total)}">${yen(r.total, true)}</span></div>`).join("") || '<p class="empty">ありません</p>';
+  STRATS = sc.strategies || [];
+  const st = STRATS.map((r, k) => { const untested = r.tested === false;
+    return `<button class="row" onclick="openStrategy(${k})" aria-label="${esc(sName(r))}の詳しい中身を開く"><span class="main">
+      <span class="name">${esc(sName(r))}</span>
+      <span class="sub">${untested ? "まだ検証していません" : !num(r.trades) ? "取引なし(条件を満たす銘柄がなかった)"
+        : `${esc(r.trades ?? 0)}回・勝率 ${pct(r.win_rate)}・PF ${pfTxt(r.pf, r)}(後半 ${pfTxt(r.pf_late, r.second)})・最大の落ち込み ${pct(r.dd)}`}</span></span>
+      ${untested ? '<span class="badge">未検証</span>' : `<span class="num ${cls(r.total)}">${yen(r.total, true)}</span>`}
+      <span class="chev" aria-hidden="true">›</span></button>`; }).join("") || '<p class="empty">ありません</p>';
   const lg = (sc.ledger || []).map(r => { const code = r.code || r["コード"] || "—";
       const rest = Object.entries(r).filter(([k]) => !["code", "コード"].includes(k)).slice(0, 6)
         .map(([k, v]) => `${esc(k)} ${esc(v)}`).join("・");
       return `<div class="row"><div class="main"><span class="name">${esc(code)}</span><span class="sub">${rest}</span></div></div>`; }).join("")
     || '<p class="empty">まだありません(週の候補の下ごしらえが動くとたまります)</p>';
-  return `<section class="card list"><h2>手法の検証(過去データ)</h2>${st}</section>
+  return `<section class="card list"><h2>手法の検証(過去データ)</h2>${st}
+      <p class="note legend" style="border:0;padding-top:6px">手法を押すと、決まりと成績の詳しい中身が開きます。PCに登録した手法はすべてここに出ます。</p></section>
     <section class="card list"><h2>週の投資候補の台帳</h2>${lg}</section>
     <p class="note">検証の数字は過去のデータでの試算です。後半のPFが前半より大きく落ちる手法は、合わせ込みのおそれがあります。</p>`;
 }
+
+// ---------- 手法の詳細(下から開く) ----------
+const SETTING = [["capital", "元手", "円"], ["risk_per_trade", "1回に負ってよい損", "円"], ["max_position_yen", "1銘柄に使う上限", "円"],
+  ["max_positions", "同時に持つ銘柄の数", "銘柄"], ["lot", "売買の単位", "株"], ["slippage", "思った値で買えないずれ", "%"], ["fee", "手数料", "%"],
+  ["use_market_filter", "相場が悪いときは買わない", ""]];
+function tile(l, v, c){ return `<div class="tile"><span class="l">${l}</span><span class="v ${c || ""}">${v}</span></div>`; }
+function tradeRow(t, label){
+  if (!t) return "";
+  return `<div class="row"><span class="main"><span class="name"><span class="code">${esc(t.code)}</span>${esc(t.name || "")}</span>
+    <span class="sub">${label ? esc(label) + "・" : ""}${ymd(t.entry_date)} ${price(t.entry_price)}で買い → ${ymd(t.exit_date)} ${price(t.exit_price)}で売り・${esc(t.exit_reason || "")}</span></span>
+    <span class="num ${cls(t.pnl)}">${yen(t.pnl, true)}</span></div>`;
+}
+function halves(r){
+  if (!r.first && !r.second) return "";
+  const sp = r.split_date ? ymd(r.split_date).slice(0, 7) : "";
+  const f = r.first || {}, s = r.second || {};
+  const warn = num(r.pf) > 0 && num(r.pf_late) != null && r.pf_late < r.pf * 0.7;
+  return `<section class="card"><h2>前半と後半</h2><table class="tbl">
+    <thead><tr><th></th><th>前半(〜${esc(sp)})</th><th>後半(${esc(sp)}〜)</th></tr></thead><tbody>
+    <tr><th>取引</th><td>${esc(f.trades ?? "—")}回</td><td>${esc(s.trades ?? "—")}回</td></tr>
+    <tr><th>勝率</th><td>${pct(f.win_rate)}</td><td>${pct(s.win_rate)}</td></tr>
+    <tr><th>PF</th><td>${pfTxt(f.pf, f)}</td><td>${pfTxt(s.pf, s)}</td></tr>
+    <tr><th>損益</th><td class="${cls(f.total)}">${yen(f.total, true)}</td><td class="${cls(s.total)}">${yen(s.total, true)}</td></tr></tbody></table>
+    <p class="note">${warn ? "後半のPFが前半より大きく落ちています。過去に合わせ込んだだけのおそれがあります。" : "期間を半分に分けて、どちらでも同じように効いたかを見ます。"}</p></section>`;
+}
+function strategyBody(r){
+  const d = r.detail || {};
+  const rules = (r.rules || []).length
+    ? `<section class="card"><h2>決まり</h2><dl class="rule">${r.rules.map(x => `<dt>${esc(x.h)}</dt><dd>${esc(x.t)}</dd>`).join("")}</dl>
+       ${r.needs ? `<p class="note">使うデータ:${esc(r.needs)}</p>` : ""}</section>` : "";
+  if (r.tested === false)
+    return `<div class="banner">まだ検証していません。毎晩の手法の比べで結果が出ると、ここに成績が出ます。</div>` + rules;
+  const n = num(r.trades) || 0;
+  let h = `<div class="grid">${tile("総損益", yen(r.total, true), cls(r.total))}${tile("年率", pct(r.cagr), cls(r.cagr))}
+      ${tile("勝率", pct(r.win_rate))}${tile("PF(利益÷損失)", pfTxt(r.pf, r))}
+      ${tile("最大の落ち込み", pct(r.dd), num(r.dd) < 0 ? "down" : "")}${tile("取引", n + "回")}</div>`;
+  if (!n) h += `<div class="banner">この期間に条件を満たした取引がありません。財務データが足りない可能性があります</div>`;
+  else h += `<section class="card"><h2>1回あたり</h2><dl class="kv">
+      <dt>勝った回の平均</dt><dd class="up">${yen(r.avg_win, true)}</dd><dt>負けた回の平均</dt><dd class="down">${yen(r.avg_loss, true)}</dd>
+      <dt>1回の期待値</dt><dd class="${cls(r.expectancy)}">${yen(r.expectancy, true)}</dd><dt>いちばん長い連敗</dt><dd>${esc(r.losing_streak ?? "—")}回</dd>
+      <dt>最後の資金</dt><dd>${yen(r.final_equity)}</dd></dl></section>`;
+  h += halves(r) + rules;
+  if ((d.years || []).length)
+    h += `<section class="card"><h2>年ごとの損益</h2><table class="tbl"><thead><tr><th>年</th><th>取引</th><th>勝ち</th><th>損益</th></tr></thead><tbody>
+      ${d.years.map(y => `<tr><th>${esc(y.year)}</th><td>${esc(y.trades)}回</td><td>${esc(y.wins)}回</td><td class="${cls(y.pnl)}">${yen(y.pnl, true)}</td></tr>`).join("")}
+      </tbody></table><p class="note">売った日の年で数えています。</p></section>`;
+  if ((d.reasons || []).length)
+    h += `<section class="card list"><h2>売った理由</h2>${d.reasons.map(x => `<div class="row"><span class="main"><span class="name">${esc(x.reason)}</span></span>
+      <span class="num">${esc(x.count)}回<br><span class="sub">${n ? Math.round(x.count / n * 100) : 0}%</span></span></div>`).join("")}</section>`;
+  if (d.best || (d.recent || []).length)
+    h += `<section class="card list"><h2>取引の例</h2>${tradeRow(d.best, "いちばん良かった")}${d.worst && d.best && d.worst.code + d.worst.exit_date !== d.best.code + d.best.exit_date ? tradeRow(d.worst, "いちばん悪かった") : ""}
+      ${(d.recent || []).length ? `<p class="sub-h">最近の取引(${d.recent.length}件)</p>${d.recent.map(t => tradeRow(t)).join("")}` : ""}</section>`;
+  const st = r.settings || {};
+  const kv = SETTING.filter(([k]) => st[k] != null).map(([k, l, u]) => {
+    const v = st[k];
+    const t = k === "use_market_filter" ? (v ? `はい(日経225が${esc(st.market_sma || 200)}日線より下のとき)` : "いいえ")
+      : u === "%" ? pct(v) : u === "円" ? yen(v) : esc(v) + u;
+    return `<dt>${l}</dt><dd>${t}</dd>`; }).join("");
+  if (kv) h += `<section class="card"><h2>検証の条件</h2><dl class="kv">${kv}</dl>
+      <p class="note">${r.status === "SIMULATED" ? "過去のデータでの試算です。" : ""}みな同じ条件で比べています。</p></section>`;
+  return h;
+}
+function closeSheet(){ $("#sheet").innerHTML = ""; document.body.style.overflow = ""; document.removeEventListener("keydown", escClose); }
+function escClose(e){ if (e.key === "Escape") closeSheet(); }
+window.openStrategy = k => {
+  const r = STRATS[k];
+  if (!r) return;
+  const meta = [r.name + (r.version ? " v" + r.version : ""), r.needs, r.updated ? "検証 " + mdhm(r.updated) : "",
+                r.registered === false ? "登録から外した手法" : ""].filter(Boolean).join("・");
+  $("#sheet").innerHTML = `<div class="sheet-bg"><div class="sheet tall" role="dialog" aria-modal="true" aria-label="${esc(sName(r))}">
+    <div class="sheet-head"><div><h2>${esc(sName(r))}</h2><small class="note">${esc(meta)}</small></div>
+    <button class="x" id="sx" aria-label="閉じる">×</button></div>
+    ${strategyBody(r)}<button class="btn" id="sx2">閉じる</button></div></div>`;
+  document.body.style.overflow = "hidden";
+  $("#sx").onclick = closeSheet; $("#sx2").onclick = closeSheet;
+  $(".sheet-bg").onclick = e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); };
+  document.addEventListener("keydown", escClose);
+  $("#sx").focus();
+};
 const DIR = { "上昇": "up", "下落": "down" };
 const dirTxt = d => d ? `<span class="${DIR[d] || ""}">${esc(d)}</span>` : "—";
 const whenTxt = iso => { if (!iso) return "日時なし"; const d = new Date(iso);
@@ -350,25 +468,49 @@ function newsRow(i, done){
   const res = done ? `結果 ${dirTxt(i.actual_dir)}${i.actual_range != null ? " " + yen(i.actual_range, true) : ""}` : (i.consensus ? "市場予想 " + esc(i.consensus) : "");
   const more = [i.reason && `<p class="note"><b>AIの見立て</b><br>${esc(i.reason)}</p>`,
                 done && i.lesson && `<p class="note"><b>反省</b><br>${esc(i.lesson)}</p>`].filter(Boolean).join("");
-  return `<details class="row news"><summary><div class="main"><span class="name">${esc(i.title)}</span>
-    <span class="sub">${esc(whenTxt(i.at))}${i.confidence ? "・確信度 " + esc(i.confidence) : ""}</span>
+  const tg = [].concat(i.target || []);
+  const other = tg.filter(t => t !== "個別株");   // 「個別株」は見出しと同じなので書かない
+  const stock = groupOf(i) === "個別株"
+    ? `<span class="sub">${[i.company && esc(i.company), !i.code && "銘柄コード不明", other.length && "予想の対象 " + esc(other.join("・"))].filter(Boolean).join("・")}</span>` : "";
+  return `<details class="row news"><summary><div class="main"><span class="name">${i.code ? `<span class="code">${esc(i.code)}</span>` : ""}${esc(i.title)}</span>
+    ${stock}<span class="sub">${esc(whenTxt(i.at))}${i.confidence ? "・確信度 " + esc(i.confidence) : ""}</span>
     <span class="sub">${ai}</span>${res ? `<span class="sub">${res}</span>` : ""}</div>
     ${done ? `<span class="num">${hitMark(i)}</span>` : ""}</summary>${more}</details>`;
+}
+// 区切りはPCが決めて送る(group)。古いデータで group がないときだけ、ここで対象から決める
+const GROUPS = ["個別株", "先物", "FX", "その他"];
+function groupOf(i){
+  if (i.group) return i.group;
+  const tg = [].concat(i.target || []);
+  return tg.includes("個別株") ? "個別株" : tg.some(t => t === "日経225先物" || t === "日経平均") ? "先物"
+    : tg.includes("ドル円") ? "FX" : "その他";
+}
+window.jump = id => { const e = document.getElementById(id); if (e) e.scrollIntoView({ behavior: "smooth", block: "start" }); };
+function newsGroup(g, k, list){
+  const wait = list.filter(i => !i.actual_dir), done = list.filter(i => i.actual_dir);
+  const hits = done.map(hitOf).filter(h => h != null);
+  const rate = hits.length ? `・当たり ${hits.filter(Boolean).length}/${hits.length}回` : "";
+  const body = !list.length ? `<p class="empty">直近の予想はありません</p>`
+    : (wait.length ? `<p class="sub-h">これからの予想</p>${wait.map(i => newsRow(i, false)).join("")}` : "")
+      + (done.length ? `<p class="sub-h">答え合わせ</p>${done.map(i => newsRow(i, true)).join("")}` : "");
+  return `<h2 class="sec-title" id="g${k}">${esc(g)}<span class="cnt">${list.length}件${rate}</span></h2>
+    <section class="card list">${body}</section>`;
 }
 function news(){
   const n = snap.news;
   if (!n) return head("予想") + `<p class="empty">まだPCから届いていません(10分ごとに更新)</p>`;
   const items = n.items || [], s = n.summary || {};
-  const done = items.filter(i => i.actual_dir), wait = items.filter(i => !i.actual_dir);
+  const by = Object.fromEntries(GROUPS.map(g => [g, items.filter(i => groupOf(i) === g)]));
+  const shown = GROUPS.filter(g => g !== "その他" || by[g].length);   // その他は、あるときだけ出す
   return head("予想")
     + `<div class="grid"><div class="tile"><span class="l">AIの当たりの割合(直近${s.days}日)</span>
         <span class="v">${s.rate != null ? s.rate + "%" : "—"}</span></div>
        <div class="tile"><span class="l">答え合わせ済み</span><span class="v">${s.hits ?? 0}/${s.scored ?? 0}回</span></div></div>`
-    + `<section class="card list"><h2>これからの予想</h2>${wait.map(i => newsRow(i, false)).join("") || '<p class="empty">ありません</p>'}</section>`
-    + `<section class="card list"><h2>答え合わせ</h2>
-        <p class="note legend"><span class="up">当たり</span>=AIの予想した方向(上昇・下落・横ばい)が実際と同じ　<span class="down">外れ</span>=違った　判定なし=まだ決められない</p>
-        ${done.map(i => newsRow(i, true)).join("") || '<p class="empty">ありません</p>'}</section>`
-    + `<p class="note">行を押すと、AIの見立てが開きます。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`
+    + `<nav class="chips" aria-label="区切りへ移る">${shown.map((g, k) =>
+        `<button class="chip" onclick="jump('g${k}')">${esc(g)}<span class="cnt">${by[g].length}</span></button>`).join("")}</nav>`
+    + `<p class="note"><span class="up">当たり</span>=AIの予想した方向(上昇・下落・横ばい)が実際と同じ　<span class="down">外れ</span>=違った　判定なし=まだ決められない</p>`
+    + shown.map((g, k) => newsGroup(g, k, by[g])).join("")
+    + `<p class="note">行を押すと、AIの見立てが開きます。個別株は、企業決算の見出しから会社を探して銘柄コードを付けています。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`
     + research();
 }
 function research(){
@@ -412,7 +554,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v9";
+const APP_VERSION = "v10";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
