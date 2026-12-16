@@ -110,6 +110,43 @@ button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);
 .tbl tbody th{color:var(--sub);font-weight:500}
 .rule{margin:0}.rule dt{font-size:.8125rem;font-weight:700;color:var(--sub)}
 .rule dd{margin:2px 0 12px;font-size:.9375rem;line-height:1.65}.rule dd:last-child{margin-bottom:0}
+/* v11 判断しやすい画面:状態の札・切り替え・枠の棒・やること */
+:root{--go-bg:#E3F4EC;--go-ink:#17663F;--hold-bg:#ECEBFD;--hold-ink:#3F37C9;--off-ink:var(--sub);--meter-h:8px}
+@media (prefers-color-scheme:dark){:root{--go-bg:#123224;--go-ink:#7FD8AE;--hold-bg:#26244A;--hold-ink:#B9B5FF}}
+.tag{display:inline-block;font-size:var(--fs-tag);font-weight:700;padding:3px 10px;border-radius:var(--radius-pill);white-space:nowrap;line-height:1.4}
+.tag.go{background:var(--go-bg);color:var(--go-ink)}
+.tag.wait,.tag.half{background:var(--warn-bg);color:var(--warn-ink)}
+.tag.off,.tag.normal{background:var(--seg);color:var(--off-ink)}
+.tag.hold{background:var(--hold-bg);color:var(--hold-ink)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--seg);border-radius:12px;padding:3px;gap:3px}
+.seg button{min-height:var(--touch);border:0;border-radius:10px;background:none;font-size:.9375rem;font-weight:600;color:var(--sub)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.stat .l{font-size:.75rem;color:var(--sub)}
+.stat .v{font-size:1.25rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat .s{font-size:.75rem;color:var(--sub)}
+.meter{height:var(--meter-h);border-radius:var(--radius-pill);background:var(--seg);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:var(--radius-pill);background:var(--accent)}
+.meter.hi i{background:var(--down)}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--sub)}
+.dot.danger{background:var(--down)}.dot.order{background:var(--up)}.dot.event{background:var(--warn-ink)}
+.row .line{font-size:.8125rem;font-variant-numeric:tabular-nums}
+.checks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:.9375rem;line-height:1.5}
+.checks li{display:flex;gap:10px}.checks .m{flex:none;width:1.25em;font-weight:700;text-align:center}
+.checks .ok .m{color:var(--up)}.checks .ng .m{color:var(--down)}
+.spark{width:100%;height:auto;display:block}
+.spark .px{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.spark .lv{stroke-width:1.5;stroke-dasharray:5 4}
+.spark .lv.t{stroke:var(--up)}.spark .lv.b{stroke:var(--accent-text)}.spark .lv.s{stroke:var(--down)}
+.spark text{fill:var(--sub);font-size:11px;font-variant-numeric:tabular-nums}
+.spark text.b{fill:var(--ink);font-weight:700}
+details.fold{border-top:1px solid var(--line);padding:6px 0}
+details.fold>summary{min-height:var(--touch);display:flex;align-items:center;justify-content:space-between;cursor:pointer;color:var(--sub);font-size:.875rem;font-weight:600;list-style:none}
+details.fold>summary::-webkit-details-marker{display:none}
+.tbl td .sub{display:block;font-size:.6875rem;color:var(--sub);white-space:normal;text-align:left}
+.tbl .lab{white-space:normal;text-align:left}
+.link{background:none;border:0;padding:0;min-height:32px;color:var(--accent-text);font-weight:600;text-align:left;cursor:pointer}
 </style>
 </head>
 <body>
@@ -123,7 +160,11 @@ button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);
 const SB = TORI_CONFIG.SUPABASE_URL, KEY = TORI_CONFIG.SUPABASE_ANON_KEY;
 const AUTH = "sb-" + new URL(SB).hostname.split(".")[0] + "-auth-token";   // 以前の部品と同じ場所(ログインを引き継ぐ)
 const CACHE = "tori-cache-v1";
-let snap = {}, cmds = [], tab = location.hash.slice(1) || "home", loaded = false;
+// 以前のタブの名前(ホーム・履歴)で開かれても、新しいタブへ移す
+const ALIAS = { home: "today", log: "perf" };
+const tabOf = () => { const t = location.hash.slice(1) || "today"; return ALIAS[t] || t; };
+let snap = {}, cmds = [], tab = tabOf(), loaded = false;
+let genSeg = localStorage.getItem("tori-gen-seg") || "cand";   // 現物タブの切り替え(候補・保有・手法)
 
 const getJSON = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const setJSON = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -190,13 +231,13 @@ function ask(title, body, okLabel, danger){
 
 // ---------- 下のメニュー ----------
 const ICON = {
-  home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/>',
+  today: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path d="m9 15 2 2 4-4"/>',
   fut: '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>',
   swing: '<rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="6" width="4" height="14" rx="1"/><rect x="16" y="13" width="4" height="7" rx="1"/>',
   news: '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/>',
-  log: '<path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/>'
+  perf: '<path d="M4 20h16"/><path d="M7 16v-4M12 16V8M17 16v-6"/>'
 };
-const TABS = [["home","ホーム"],["fut","先物"],["swing","現物"],["news","予想"],["log","履歴"]];
+const TABS = [["today","今日"],["swing","現物"],["fut","先物"],["news","予想"],["perf","成績"]];
 function drawTabbar(){
   const t = $("#tabbar"); t.hidden = false;
   t.innerHTML = TABS.map(([k, n]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ""}>
@@ -268,7 +309,9 @@ window.act = (k, t) => {
     resume: ["休みを取り消しますか", "今夜も、いつもどおり通知します。", "取り消す"],
     refresh: ["最新の状態にしますか", "PCに、今の状態を送り直してもらいます。", "更新する"],
     approve: ["この計画を承認しますか", "計画に「採用」と記録します。注文は証券会社のアプリで出してください。", "承認する"],
-    skip: ["この計画を見送りますか", "計画に「見送り」と記録します。", "見送る"]
+    skip: ["この計画を見送りますか", "計画に「見送り」と記録します。", "見送る"],
+    cand_order: ["指値を入れたと記録しますか", "この画面からは注文しません。SBIのアプリで指値を入れたことを記録します。", "記録する"],
+    cand_skip: ["この候補を見送ると記録しますか", "記録するだけです。あとで成績タブの「決まりを守った回数」に使います。", "記録する"]
   }[k];
   send(k, t || null, ...A);
 };
@@ -311,15 +354,65 @@ function listCard(li){
   return `<section class="card list"><h2>${esc(li.title)}</h2>${body}</section>`;
 }
 
-function home(){
-  const st = snap.status || {}, p = pcLine(), sw = snap.swing?.summary;
-  return head("ホーム")
+// ---------- 今日 ----------
+const D = () => snap.decide || {};
+const md = d => { if (!d) return "—"; const [, m, dd] = String(d).slice(0, 10).split("-"); return `${+m}/${+dd}`; };
+const nm = v => (v = num(v)) == null || isNaN(v) ? "—" : v.toLocaleString("ja-JP", { maximumFractionDigits: 1 });
+const rTxt = v => v == null ? "—" : (v > 0 ? "+" : "") + Number(v).toFixed(2) + "R";
+const stat = (l, v, s, c) => `<div class="stat"><span class="l">${l}</span><span class="v ${c || ""}">${v}</span>${s ? `<span class="s">${s}</span>` : ""}</div>`;
+const TAGCLS = { "買う": "go", "待つ": "wait", "見送り": "off", "量を半分": "half", "保有に影響": "hold", "普段どおり": "normal",
+  "使う": "go", "試す": "wait", "様子見": "off", "未検証": "off" };
+const tag = t => t ? `<span class="tag ${TAGCLS[t] || "off"}">${esc(t)}</span>` : "";
+const TODO_GO = { danger: "#swing", order: "#swing", event: "#news" };
+function todoCard(list){
+  const rows = list.map(x => `<a class="row" href="${TODO_GO[x.kind] || "#today"}" style="color:inherit;text-decoration:none"
+      onclick="${x.kind === "danger" ? "setSeg('hold')" : x.kind === "order" ? "setSeg('cand')" : ""}">
+      <span class="dot ${esc(x.kind)}" aria-hidden="true"></span><span class="main"><span class="name">${esc(x.title)}</span>
+      <span class="sub">${esc(x.sub)}</span></span><span class="chev" aria-hidden="true">›</span></a>`).join("");
+  return `<section class="card list"><h2>今日やること</h2>${rows || `<p class="empty">いま急ぐことはありません</p>`}</section>`;
+}
+function moneyCard(m){
+  const rate = m.risk_cap ? Math.min(100, Math.round(m.risk_total / m.risk_cap * 100)) : null;
+  return `<section class="card"><h2>お金とリスクの枠</h2><div class="stats">
+    ${m.buying_power != null ? stat("買える余力", yen(m.buying_power), esc(m.buying_power_src || "") + (m.buying_power_at ? " " + esc(mdhm(m.buying_power_at)) : "")) : ""}
+    ${stat("損の上限の合計", yen(m.risk_total), `枠 ${yen(m.risk_cap)} の ${rate ?? "—"}%`)}</div>
+    ${rate != null ? `<div class="meter ${rate >= 80 ? "hi" : ""}" role="meter" aria-valuenow="${rate}" aria-valuemin="0" aria-valuemax="100" aria-label="損の上限の合計の割合"><i style="width:${rate}%"></i></div>` : ""}
+    <p class="note">損の上限=損切りで売ったときの損。保有と、指値を入れた候補の合計です。1回 ${yen(m.per_trade)}まで・1銘柄 ${yen(m.per_stock)}まで。</p></section>`;
+}
+function holdRow(h){
+  const to = num(h.to_stop_pct);
+  return `<div class="row"><div class="main"><span class="name"><span class="code">${esc(h.code)}</span>${esc(h.name || "")}</span>
+    <span class="sub">${h.danger ? `<span class="down">危険サインA(${esc(h.danger)})</span>・` : ""}${h.entry != null ? "取得 " + price(h.entry) + "・" : ""}損切り ${price(h.stop)}・${fmt(h.shares, "株")}</span></div>
+    <span class="num">${to != null ? `<span class="${to > -3 ? "down" : ""}">損切りまで ${to}%</span>` : "—"}<br>
+    <span class="sub ${cls(h.pnl)}">${h.pnl != null ? yen(h.pnl, true) : ""}</span></span></div>`;
+}
+function holdCard(t){
+  const src = t.holdings_src === "ペーパー" ? "ペーパーの記録(練習)" : t.holdings_src || "";
+  return `<section class="card list"><h2>保有と損切りまでの距離</h2>${t.holdings.map(holdRow).join("")}
+    <p class="note legend" style="border:0">${esc(src)}。損切りまで=今の値から損切りの値までの下げ幅。</p></section>`;
+}
+function longCard(l){
+  return `<section class="card"><h2>長期の型(${esc(l.label || "")})</h2><div class="stats">
+    ${stat("次の入れ替え日", l.is_today ? "今日" : md(l.next), "毎月の最初の営業日")}
+    ${stat("過去の年あたり", l.after_tax != null ? l.after_tax + "%" : "—", l.topix != null ? "TOPIX " + l.topix + "%(税引き後)" : "税引き後")}</div></section>`;
+}
+function weekCard(w){
+  return `<section class="card"><h2>今週の成績</h2><div class="stats">
+    ${stat("損益", yen(w.pnl, true), `${w.n}回(勝ち${w.wins}回)`, cls(w.pnl))}
+    ${stat("1回あたり", rTxt(w.avg_r), w.r_n ? `${w.r_n}回で計算` : "", cls(w.avg_r))}
+    ${stat("決まりを守った", w.kept_n ? `${w.kept}/${w.kept_n}回` : "—", "損を上限の1.1倍以内")}</div>
+    <p class="note">R=損益÷その取引の損の上限。+1Rは「損の上限と同じだけ勝った」。月曜からの手じまいを数えます。</p></section>`;
+}
+function today(){
+  const st = snap.status || {}, p = pcLine(), t = D().today || {};
+  return head("今日")
   + (st.paused ? `<div class="banner">今夜は休みにしています。新しく入りません</div>` : "")
   + (!p.on && snap.status ? `<div class="banner">表示は ${esc(mdhm(st._at))} の状態です。PCが動いているか確かめてください</div>` : "")
-  + tiles(kpisOf("home"))
-  + (sw && sw.count ? `<section class="card"><h2>現物ペーパーの成績</h2><dl class="kv">
-      <dt>回数</dt><dd>${sw.count}回(勝ち${sw.wins}回)</dd><dt>勝率</dt><dd>${sw.win_rate ?? "—"}%</dd>
-      <dt>PF</dt><dd>${sw.pf ?? "—"}</dd><dt>合計</dt><dd class="${cls(sw.total)}">${yen(sw.total, true)}</dd></dl></section>` : "")
+  + (snap.decide ? todoCard(t.todo || []) : `<p class="empty">判断用のデータがまだPCから届いていません</p>`)
+  + (t.money ? moneyCard(t.money) : "")
+  + ((t.holdings || []).length ? holdCard(t) : "")
+  + (t.long_term ? longCard(t.long_term) : "")
+  + (t.week ? weekCard(t.week) : "")
   + `<div class="btns">${st.paused
       ? `<button class="btn" onclick="act('resume')">休みを取り消す</button>`
       : `<button class="btn" onclick="act('pause_tonight')">今夜は休む</button>`}
@@ -327,20 +420,138 @@ function home(){
      <p class="note">注文はこの画面からは出ません。証券会社のアプリで出してください。</p>`;
 }
 function fut(){
-  const h = tiles(kpisOf("fut")) + listsOf("fut").map(listCard).join("");
+  const h = tiles([...kpisOf("home"), ...kpisOf("fut")]) + listsOf("fut").map(listCard).join("");
   return head("先物") + (h || `<p class="empty">まだ表示するものがありません</p>`);
 }
-function swing(){
-  const s = snap.swing;
-  if (!s || !s.available) return head("現物") + `<p class="empty">現物ペーパーの記録はまだありません</p>`;
-  const open = s.open.map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
-      <span class="sub">${r.status === "FILLED" ? esc(r.entry_date) + " 買い " + fmt(r.entry, "円") : "注文中・買いの逆指値 " + fmt(r.entry_stop, "円")}・損切り ${fmt(r.stop, "円")}</span></div>
-      <span class="num">${fmt(r.shares, "株")}</span></div>`).join("") || `<p class="empty">ありません</p>`;
-  const closed = s.closed.map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
-      <span class="sub">${esc(r.exit_date)}・${esc(r.exit_reason)}</span></div><span class="num ${cls(r.pnl)}">${yen(r.pnl, true)}</span></div>`).join("") || `<p class="empty">ありません</p>`;
-  return head("現物") + tiles(kpisOf("swing")) + `<section class="card list"><h2>保有・注文中</h2>${open}</section>
-    <section class="card list"><h2>決済済み</h2>${closed}</section>` + listsOf("swing").map(listCard).join("") + screen();
+
+// ---------- 現物(候補・保有・手法) ----------
+window.setSeg = s => { genSeg = s; localStorage.setItem("tori-gen-seg", s); if (tab === "swing") render(); };
+let CANDS = [];
+function candLine(c){
+  return c.shares ? `指値 ${nm(c.buy)}・損切り ${nm(c.stop)}・${c.shares}株・損の上限 ${yen(c.risk_yen)}`
+    : `指値 ${nm(c.buy)}・損切り ${nm(c.stop)}・100株に届かない`;
 }
+const REC = { cand_order: "指値を入れた", cand_skip: "見送った" };
+function candidates(){
+  CANDS = D().candidates || [];
+  if (!snap.decide) return `<p class="empty">まだPCから届いていません</p>`;
+  const rows = CANDS.map((c, k) => `<button class="row" onclick="openCand(${k})" aria-label="${esc(c.name || c.code)}の詳しい中身を開く">
+      <span class="main"><span class="name"><span class="code">${esc(c.code)}</span>${esc(c.name || "")}</span>
+      <span class="line">${candLine(c)}</span><span class="sub">${esc(c.why)}</span>
+      ${c.record ? `<span class="sub">${esc(REC[c.record.decision] || c.record.decision)}(${esc(mdhm(c.record.at))})</span>` : ""}</span>
+      ${tag(c.status)}<span class="chev" aria-hidden="true">›</span></button>`).join("");
+  return `<section class="card list"><h2>今週の候補</h2>${rows || `<p class="empty">期限内の候補はありません</p>`}</section>
+    <p class="note"><span class="tag go">買う</span> 指値を入れてよい　<span class="tag wait">待つ</span> 指値まで下がるのを待つ　<span class="tag off">見送り</span> 決まりに合わない。
+    株数は1銘柄${yen(D().risk?.per_stock_yen)}まで、かつ損の上限${yen(D().risk?.per_trade_yen)}までの小さい方(100株単位)。候補はNotionの「今週の候補」から。</p>`;
+}
+function holdingsView(){
+  const t = D().today || {}, s = snap.swing;
+  let h = (t.holdings || []).length ? holdCard(t) : `<section class="card list"><h2>保有</h2><p class="empty">保有はありません</p></section>`;
+  if (s && s.available) {
+    const open = s.open.filter(r => r.status !== "FILLED").map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
+      <span class="sub">注文中・買いの逆指値 ${fmt(r.entry_stop, "円")}・損切り ${fmt(r.stop, "円")}</span></div><span class="num">${fmt(r.shares, "株")}</span></div>`).join("");
+    const closed = s.closed.map(r => `<div class="row"><div class="main"><span class="name">${esc(r.code)}</span>
+      <span class="sub">${esc(r.exit_date)}・${esc(r.exit_reason)}</span></div><span class="num ${cls(r.pnl)}">${yen(r.pnl, true)}</span></div>`).join("");
+    if (open) h += `<section class="card list"><h2>注文中(ペーパー)</h2>${open}</section>`;
+    if (closed) h += `<section class="card list"><h2>手じまい済み(ペーパー)</h2>${closed}</section>`;
+  }
+  return h + tiles(kpisOf("swing")) + listsOf("swing").map(listCard).join("");
+}
+const annualTxt = v => v == null ? "—" : (v > 0 ? "+" : "") + v + "%";
+function methodRow(r){
+  const k = r.name ? STRATS.findIndex(s => s.name === r.name) : -1;
+  const note = r.fold ? r.fold : r.trades != null && r.trades < 30 && r.trades > 0 ? `回数が少ない(${r.trades}回)` : r.note && r.verdict === "試す" ? r.note : "";
+  const label = k >= 0 ? `<button class="link" onclick="openStrategy(${k})">${esc(r.label)} ›</button>` : esc(r.label);
+  return `<tr><td class="lab">${label}<span class="sub">${esc(r.group)}${note ? "・" + esc(note) : ""}</span></td>
+    <td class="${cls(r.annual)}">${annualTxt(r.annual)}</td><td>${tag(r.verdict)}</td></tr>`;
+}
+function methods(){
+  STRATS = snap.screen?.strategies || [];
+  const ms = D().methods || [];
+  if (!ms.length) return screen();
+  const live = ms.filter(r => !r.fold), folded = ms.filter(r => r.fold);
+  const table = rows => `<table class="tbl"><thead><tr><th>手法</th><th>年あたり</th><th>判定</th></tr></thead><tbody>${rows.map(methodRow).join("")}</tbody></table>`;
+  return `<section class="card"><h2>手法の成績</h2>${table(live)}
+    ${folded.length ? `<details class="fold"><summary>損している・取引0回の手法(${folded.length})<span aria-hidden="true">›</span></summary>${table(folded)}</details>` : ""}
+    <p class="note">年あたり=過去データでの試算(長期の型は税引き後、スイングは費用込み)。取引30回未満は「回数が少ない」。手法の名前を押すと決まりと成績が開きます。</p></section>`
+    + screenLedger();
+}
+function screenLedger(){
+  const lg = snap.screen?.ledger || [];
+  if (!lg.length) return "";
+  return `<details class="card fold"><summary>週の投資候補の台帳(${lg.length})<span aria-hidden="true">›</span></summary>${lg.map(r => {
+    const code = r.code || r["コード"] || "—";
+    const rest = Object.entries(r).filter(([k]) => !["code", "コード"].includes(k)).slice(0, 6).map(([k, v]) => `${esc(k)} ${esc(v)}`).join("・");
+    return `<div class="row"><div class="main"><span class="name">${esc(code)}</span><span class="sub">${rest}</span></div></div>`; }).join("")}</details>`;
+}
+function swing(){
+  const segs = [["cand", "候補"], ["hold", "保有"], ["meth", "手法"]];
+  const body = genSeg === "hold" ? holdingsView() : genSeg === "meth" ? methods() : candidates();
+  return head("現物") + `<div class="seg" role="group" aria-label="表示の切り替え">${segs.map(([k, n]) =>
+    `<button aria-pressed="${genSeg === k}" onclick="setSeg('${k}')">${n}</button>`).join("")}</div>` + body;
+}
+
+// ---------- 候補の詳細(下から開く) ----------
+function sparkSvg(c){
+  const ys = (c.spark || []).map(Number).filter(v => !isNaN(v));
+  if (ys.length < 2) return "";
+  const lv = [["t", c.target, "利確"], ["b", c.buy, "指値"], ["s", c.stop, "損切"]].filter(x => x[1] != null);
+  const all = [...ys, ...lv.map(x => +x[1])];
+  const lo = Math.min(...all), hi = Math.max(...all), W = 320, H = 150, L = 4, R = 86, T = 10, B = 10;
+  const y = v => T + (hi - v) / ((hi - lo) || 1) * (H - T - B);
+  const x = i => L + i / (ys.length - 1) * (W - L - R);
+  const path = ys.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  // 名前が重ならないように、上から順に12px以上あける
+  const labs = lv.map(([k, v, n]) => ({ k, v: +v, n, y: y(+v) })).sort((a, b) => a.y - b.y);
+  for (let i = 1; i < labs.length; i++) labs[i].ly = Math.max(labs[i].y, (labs[i - 1].ly ?? labs[i - 1].y) + 13);
+  labs.forEach(l => l.ly = l.ly ?? l.y);
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="直近${ys.length}日の終値と、利確・指値・損切りの線">
+    ${labs.map(l => `<line class="lv ${l.k}" x1="${L}" x2="${W - R + 4}" y1="${l.y.toFixed(1)}" y2="${l.y.toFixed(1)}"/>
+      <text class="${l.k === "b" ? "b" : ""}" x="${W - R + 8}" y="${(l.ly + 4).toFixed(1)}">${l.n} ${nm(l.v)}</text>`).join("")}
+    <polyline class="px" points="${path}"/></svg>`;
+}
+function candBody(c){
+  const ok = (c.checks_ok || []).map(t => `<li class="ok"><span class="m">✓</span><span>${esc(t)}</span></li>`);
+  const ng = [...(c.danger ? [`危険サインA(${c.danger})が出ている`] : []), ...(c.checks_warn || [])]
+    .map(t => `<li class="ng"><span class="m">!</span><span>${esc(t)}</span></li>`);
+  if (!c.earnings_est) ng.push(`<li class="ng"><span class="m">!</span><span>次の決算日が分からない。決算の前なら指値を見直す</span></li>`);
+  const stops = [`終値が損切り ${price(c.stop)} を下回ったら売る`,
+    c.deadline ? `${md(c.deadline)}(期限)までに指値で買えなければ取り消す` : "",
+    c.target != null ? `${price(c.target)}(利確の目安)に届いたら売りを考える` : "",
+    c.note || ""].filter(Boolean);
+  const meth = (D().methods || []).find(r => r.group === "スイング" && !r.fold);
+  const canRec = !!D().can_record;   // 記録の受け口がPCにあるときだけボタンを出す
+  return `<section class="card"><h2>ひとことで</h2><p>${esc(c.reason || c.why)}</p>${c.reason ? `<p class="note">${esc(c.why)}</p>` : ""}</section>
+    <section class="card"><h2>価格の逆算</h2>${sparkSvg(c)}
+      <div class="stats">${stat("利確の目安", nm(c.target), "", "up")}${stat("指値", nm(c.buy))}${stat("損切り", nm(c.stop), "", "down")}</div>
+      <p class="note">${c.rr != null ? `得:損 = ${c.rr}:1・` : ""}${c.shares ? `${c.shares}株・損の上限 ${yen(c.risk_yen)}・金額 ${yen(c.amount)}` : "100株でも決まりの上限を超えるため、株数は0"}
+      ${c.price != null ? `<br>今の値 ${price(c.price)}(${md(c.price_date)}の終値)` : ""}</p></section>
+    <section class="card"><h2>買う前の確認</h2><ul class="checks">${[...ng, ...ok].join("")}</ul></section>
+    <section class="card"><h2>やめる条件</h2><ul class="checks">${stops.map(t => `<li><span class="m">・</span><span>${esc(t)}</span></li>`).join("")}</ul></section>
+    ${meth ? `<section class="card"><h2>この手法の過去</h2><div class="stats">${stat("年あたり", annualTxt(meth.annual), esc(meth.label), cls(meth.annual))}
+      ${stat("取引", meth.trades != null ? meth.trades + "回" : "—")}${stat("判定", esc(meth.verdict))}</div>
+      <p class="note">現物スイング(決算の後の動きを狙う)の過去データでの試算です。</p></section>` : ""}
+    ${canRec ? `<div class="btns"><button class="btn primary" onclick="recCand('cand_order')">指値を入れた</button>
+      <button class="btn" onclick="recCand('cand_skip')">見送る</button></div>` : ""}
+    <p class="note">注文はSBIのアプリで出す。${canRec ? "ボタンは記録だけ。" : ""}</p>`;
+}
+let CUR = null;
+window.openCand = k => {
+  const c = CANDS[k];
+  if (!c) return;
+  CUR = c;
+  $("#sheet").innerHTML = `<div class="sheet-bg"><div class="sheet tall" role="dialog" aria-modal="true" aria-label="${esc(c.name || c.code)}">
+    <div class="sheet-head"><div><h2><span class="code">${esc(c.code)}</span>${esc(c.name || "")}</h2>
+      <small class="note">${tag(c.status)} 期限 ${md(c.deadline)}${c.record ? "・" + esc(REC[c.record.decision] || "") + " " + esc(mdhm(c.record.at)) : ""}</small></div>
+    <button class="x" id="sx" aria-label="閉じる">×</button></div>
+    ${candBody(c)}<button class="btn" id="sx2">閉じる</button></div></div>`;
+  document.body.style.overflow = "hidden";
+  $("#sx").onclick = closeSheet; $("#sx2").onclick = closeSheet;
+  $(".sheet-bg").onclick = e => { if (e.target.classList.contains("sheet-bg")) closeSheet(); };
+  document.addEventListener("keydown", escClose);
+  $("#sx").focus();
+};
+window.recCand = kind => { const c = CUR; closeSheet(); if (c) act(kind, c.key); };
 // 手法の名前はPCが送る(label)。古いデータで名前がないときだけ、ここの呼び名を使う
 const SNAME = { turtle: "タートル", momentum: "モメンタム", minervini: "ミネルヴィニ", canslim: "CAN-SLIM", kiyohara: "清原達郎式" };
 const sName = r => r.label || SNAME[r.name] || r.name;
@@ -463,6 +674,8 @@ const hitOf = i => { if (i.hit === true || i.hit === false) return i.hit;
   return i.ai_dir && i.actual_dir ? i.ai_dir === i.actual_dir : null; };
 const hitMark = i => { const h = hitOf(i);
   return h === true ? '<span class="up">当たり</span>' : h === false ? '<span class="down">外れ</span>' : '<span class="sub">判定なし</span>'; };
+// 行動の札(PCが決める):大きな発表は「量を半分」、保有・候補の銘柄の決算は「保有に影響」
+const actTag = i => i.action ? `<span class="num">${tag(i.action.tag)}</span>` : "";
 function newsRow(i, done){
   const ai = `AI ${dirTxt(i.ai_dir)}${i.ai_prob != null ? "・上がる確率 " + esc(i.ai_prob) + "%" : ""}${i.ai_range != null ? "・" + fmt(i.ai_range, "円") + "幅" : ""}`;
   const res = done ? `結果 ${dirTxt(i.actual_dir)}${i.actual_range != null ? " " + yen(i.actual_range, true) : ""}` : (i.consensus ? "市場予想 " + esc(i.consensus) : "");
@@ -475,7 +688,7 @@ function newsRow(i, done){
   return `<details class="row news"><summary><div class="main"><span class="name">${i.code ? `<span class="code">${esc(i.code)}</span>` : ""}${esc(i.title)}</span>
     ${stock}<span class="sub">${esc(whenTxt(i.at))}${i.confidence ? "・確信度 " + esc(i.confidence) : ""}</span>
     <span class="sub">${ai}</span>${res ? `<span class="sub">${res}</span>` : ""}</div>
-    ${done ? `<span class="num">${hitMark(i)}</span>` : ""}</summary>${more}</details>`;
+    ${done ? `<span class="num">${hitMark(i)}</span>` : actTag(i)}</summary>${i.action && i.action.why ? `<p class="note">${esc(i.action.why)}</p>` : ""}${more}</details>`;
 }
 // 区切りはPCが決めて送る(group)。古いデータで group がないときだけ、ここで対象から決める
 const GROUPS = ["個別株", "先物", "FX", "その他"];
@@ -496,6 +709,19 @@ function newsGroup(g, k, list){
   return `<h2 class="sec-title" id="g${k}">${esc(g)}<span class="cnt">${list.length}件${rate}</span></h2>
     <section class="card list">${body}</section>`;
 }
+const rateTxt = (h, n) => n ? Math.round(h / n * 100) + "%" : "—";
+function accCard(s){
+  const a = s.accuracy;
+  if (!a) return `<div class="grid"><div class="tile"><span class="l">AIの当たりの割合(直近${s.days}日)</span>
+      <span class="v">${s.rate != null ? s.rate + "%" : "—"}</span></div>
+     <div class="tile"><span class="l">答え合わせ済み</span><span class="v">${s.hits ?? 0}/${s.scored ?? 0}回</span></div></div>`;
+  const p = a.paired;
+  return `<section class="card"><h2>当たりの割合(直近${esc(s.days)}日)</h2><div class="stats">
+    ${stat("AIの当たり", rateTxt(a.ai.hits, a.ai.n), `${a.ai.hits}/${a.ai.n}回`)}
+    ${a.simple ? stat("単純ルールの当たり", rateTxt(a.simple.hits, a.simple.n), `${a.simple.hits}/${a.simple.n}回`) : ""}</div>
+    ${p ? `<p class="note">同じ${p.n}回で比べると、AI ${p.ai}回・単純ルール ${p.simple}回の当たり。</p>` : ""}
+    ${a.few ? `<p class="note"><span class="tag wait">回数が少ない</span> ${esc(a.few_at)}回を超えるまでは参考にとどめる。</p>` : ""}</section>`;
+}
 function news(){
   const n = snap.news;
   if (!n) return head("予想") + `<p class="empty">まだPCから届いていません(10分ごとに更新)</p>`;
@@ -503,12 +729,11 @@ function news(){
   const by = Object.fromEntries(GROUPS.map(g => [g, items.filter(i => groupOf(i) === g)]));
   const shown = GROUPS.filter(g => g !== "その他" || by[g].length);   // その他は、あるときだけ出す
   return head("予想")
-    + `<div class="grid"><div class="tile"><span class="l">AIの当たりの割合(直近${s.days}日)</span>
-        <span class="v">${s.rate != null ? s.rate + "%" : "—"}</span></div>
-       <div class="tile"><span class="l">答え合わせ済み</span><span class="v">${s.hits ?? 0}/${s.scored ?? 0}回</span></div></div>`
+    + accCard(s)
     + `<nav class="chips" aria-label="区切りへ移る">${shown.map((g, k) =>
         `<button class="chip" onclick="jump('g${k}')">${esc(g)}<span class="cnt">${by[g].length}</span></button>`).join("")}</nav>`
-    + `<p class="note"><span class="up">当たり</span>=AIの予想した方向(上昇・下落・横ばい)が実際と同じ　<span class="down">外れ</span>=違った　判定なし=まだ決められない</p>`
+    + `<p class="note"><span class="tag half">量を半分</span> 日銀会合・FOMC・米雇用統計・米CPIの当日と前日は先物の量を半分　<span class="tag hold">保有に影響</span> 保有・候補の銘柄の決算　<span class="tag normal">普段どおり</span> それ以外</p>
+       <p class="note"><span class="up">当たり</span>=AIの予想した方向(上昇・下落・横ばい)が実際と同じ　<span class="down">外れ</span>=違った　判定なし=まだ決められない</p>`
     + shown.map((g, k) => newsGroup(g, k, by[g])).join("")
     + `<p class="note">行を押すと、AIの見立てが開きます。個別株は、企業決算の見出しから会社を探して銘柄コードを付けています。Notionのニュース予想ログから ${esc(mdhm(n.fetched_at))} に取得。</p>`
     + research();
@@ -539,22 +764,44 @@ function research(){
   }
   return h;
 }
-function log(){
-  const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "最新にする" };
+// ---------- 成績 ----------
+function perfCard(title, p, note){
+  return `<section class="card"><h2>${title}</h2><div class="stats">
+    ${stat("損益", yen(p.pnl, true), `${p.n}回(勝ち${p.wins}回)`, cls(p.pnl))}
+    ${stat("1回あたり", rTxt(p.avg_r), p.r_n ? `${p.r_n}回で計算` : "", cls(p.avg_r))}
+    ${stat("決まりを守った", p.kept_n ? `${p.kept}/${p.kept_n}回` : "—", note || "損を上限の1.1倍以内")}</div></section>`;
+}
+function perf(){
+  const t = D().today || {}, pf = D().perf || {};
+  const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "最新にする",
+                 cand_order: "指値を入れた(記録)", cand_skip: "候補を見送った(記録)" };
   const st = { new: "待ち", done: "反映", rejected: "取り消し" };
-  return head("履歴") + `<section class="card list">${cmds.map(c => `<div class="row"><div class="main">
+  let h = head("成績");
+  if (t.week) h += perfCard("今週", t.week);
+  if (pf.all) h += perfCard("これまで", pf.all);
+  if ((pf.by_strategy || []).length)
+    h += `<section class="card"><h2>手法ごと</h2><table class="tbl"><thead><tr><th>手法</th><th>回数</th><th>1回あたり</th><th>損益</th></tr></thead><tbody>
+      ${pf.by_strategy.map(r => `<tr><td class="lab">${esc(r.strategy)}<span class="sub">${esc(r.kind || "")}${r.kept_n ? `・決まりを守った ${r.kept}/${r.kept_n}回` : ""}</span></td>
+        <td>${r.n}回</td><td class="${cls(r.avg_r)}">${rTxt(r.avg_r)}</td><td class="${cls(r.pnl)}">${yen(r.pnl, true)}</td></tr>`).join("")}</tbody></table>
+      ${pf.by_strategy.some(r => r.n < 30) ? `<p class="note">30回未満の手法は、回数が少ないため参考にとどめる。</p>` : ""}</section>`;
+  if (pf.decisions && pf.decisions.n)
+    h += `<section class="card"><h2>候補の判断の記録</h2><div class="stats">
+      ${stat("記録", pf.decisions.n + "回", `指値 ${pf.decisions.order}回・見送り ${pf.decisions.skip}回`)}
+      ${stat("札のとおり", `${pf.decisions.kept}/${pf.decisions.n}回`, "「買う」で指値・それ以外で見送り")}</div></section>`;
+  if (!t.week && !pf.all) h += `<p class="empty">手じまいした取引はまだありません</p>`;
+  h += `<p class="note">R=損益÷その取引の損の上限。先物と現物スイングのペーパーの記録から計算します。</p>`;
+  return h + `<section class="card list"><h2>スマホからの操作</h2>${cmds.map(c => `<div class="row"><div class="main">
     <span class="name">${esc(name[c.kind] || c.kind)}</span><span class="sub">${esc(c.result || "")}</span></div>
     <span class="num">${st[c.status] || esc(c.status)}<br><span class="sub">${esc(mdhm(c.created_at))}</span></span></div>`).join("")
     || `<p class="empty">スマホからの操作はまだありません</p>`}</section><p class="note">画面の版 ${APP_VERSION}</p>`;
 }
-
 function render(){
-  const pages = { home, fut, swing, news, log };
-  $("#app").innerHTML = `<main class="screen">${(pages[tab] || home)()}</main>`;
+  const pages = { today, fut, swing, news, perf };
+  $("#app").innerHTML = `<main class="screen">${(pages[tab] || today)()}</main>`;
   drawTabbar();
 }
-window.addEventListener("hashchange", () => { tab = location.hash.slice(1) || "home"; window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v10";
+window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
+const APP_VERSION = "v11";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
