@@ -415,7 +415,11 @@ function holdRow(h){
 }
 function holdCard(t){
   const src = t.holdings_src === "ペーパー" ? "ペーパーの記録(練習)" : t.holdings_src || "";
-  return `<section class="card list"><h2>保有と損切りまでの距離</h2>${t.holdings.map(holdRow).join("")}
+  // 投信(本人が入れた保有一覧の分。今の値は取っていないので取得額だけ。v11.6)
+  const funds = (t.funds || []).map(f => `<div class="row"><div class="main"><span class="name">${esc(f.name)}</span>
+    <span class="sub">投信・${fmt(f.units, "口")}・取得単価 ${price(f.entry)}(1万口あたり)</span></div>
+    <span class="num">${f.cost != null ? yen(f.cost) : "—"}<br><span class="sub">取得額</span></span></div>`).join("");
+  return `<section class="card list"><h2>保有と損切りまでの距離</h2>${t.holdings.map(holdRow).join("")}${funds}
     <p class="note legend" style="border:0">${esc(src)}。損切りまで=今の値から損切りの値までの下げ幅。</p></section>`;
 }
 function longCard(l){
@@ -1081,7 +1085,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.5";
+const APP_VERSION = "v11.6";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
