@@ -148,6 +148,7 @@ details.fold>summary{min-height:var(--touch);display:flex;align-items:center;jus
 details.fold>summary::-webkit-details-marker{display:none}
 .tbl td .sub{display:block;font-size:.6875rem;color:var(--sub);white-space:normal;text-align:left}
 .tbl .lab{white-space:normal;text-align:left}
+.row .sub.block{display:block;white-space:pre-line;margin-top:4px;user-select:text}
 .link{background:none;border:0;padding:0;min-height:32px;color:var(--accent-text);font-weight:600;text-align:left;cursor:pointer}
 /* 手法の詳細:年ごとの棒(0の線から上はプラス、下はマイナス) */
 .ybars{width:100%;height:auto;display:block}
@@ -370,11 +371,13 @@ function listCard(li){
   const cols = li.columns || (rows[0] ? Object.keys(rows[0]).map(key => ({ key, label: key })) : []);
   const [first, ...rest] = cols;
   const money = rest.find(c => c.signed);
-  const others = rest.filter(c => c !== money);
+  const blocks = rest.filter(c => c.block);  // 1行で出す長い文(SBIの注文など)
+  const others = rest.filter(c => c !== money && !c.block);
   const body = li.error ? `<p class="err">取得できません</p>` : !rows.length ? `<p class="empty">ありません</p>` :
     rows.map(r => { const id = esc(li.id) + ":" + esc(r[li.id_col || "id"]);
       return `<div class="row"><div class="main"><span class="name">${fmt(r[first.key], first.unit)}</span>
-        <span class="sub">${others.map(c => `${esc(c.label)} ${fmt(r[c.key], c.unit)}`).join("・")}</span></div>
+        <span class="sub">${others.map(c => `${esc(c.label)} ${fmt(r[c.key], c.unit)}`).join("・")}</span>
+        ${blocks.filter(c => r[c.key]).map(c => `<span class="sub block">${esc(c.label)}:${esc(r[c.key])}</span>`).join("")}</div>
         ${money ? `<span class="num ${cls(r[money.key])}">${fmt(r[money.key], "円", true)}</span>` : ""}
         ${li.actions ? `<div class="acts"><button class="btn small primary" onclick="act('approve','${id}')">承認</button>
           <button class="btn small" onclick="act('skip','${id}')">見送り</button></div>` : ""}</div>`; }).join("");
@@ -1085,7 +1088,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.6";
+const APP_VERSION = "v11.7";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
