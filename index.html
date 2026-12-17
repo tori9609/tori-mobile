@@ -148,6 +148,7 @@ details.fold>summary{min-height:var(--touch);display:flex;align-items:center;jus
 details.fold>summary::-webkit-details-marker{display:none}
 .tbl td .sub{display:block;font-size:.6875rem;color:var(--sub);white-space:normal;text-align:left}
 .tbl .lab{white-space:normal;text-align:left}
+.card p.order{user-select:text;line-height:1.6}
 .row .sub.block{display:block;white-space:pre-line;margin-top:4px;user-select:text}
 .link{background:none;border:0;padding:0;min-height:32px;color:var(--accent-text);font-weight:600;text-align:left;cursor:pointer}
 /* 手法の詳細:年ごとの棒(0の線から上はプラス、下はマイナス) */
@@ -613,6 +614,7 @@ function candBody(c){
       <div class="stats">${stat("利確の目安", nm(c.target), "", "up")}${stat("指値", nm(c.buy))}${stat("損切り", nm(c.stop), "", "down")}</div>
       <p class="note">${c.rr != null ? `得:損 = ${c.rr}:1・` : ""}${c.shares ? `${c.shares}株・損の上限 ${yen(c.risk_yen)}・金額 ${yen(c.amount)}` : "100株でも決まりの上限を超えるため、株数は0"}
       ${c.price != null ? `<br>今の値 ${price(c.price)}(${md(c.price_date)}の終値)` : ""}</p></section>
+    ${c.order && c.status !== "見送り" ? `<section class="card"><h2>SBIの注文(表示だけ)</h2><p class="order">${esc(c.order)}</p></section>` : ""}
     <section class="card"><h2>買う前の確認</h2><ul class="checks">${[...ng, ...ok].join("")}</ul></section>
     <section class="card"><h2>やめる条件</h2><ul class="checks">${stops.map(t => `<li><span class="m">・</span><span>${esc(t)}</span></li>`).join("")}</ul></section>
     ${selCard(c)}
@@ -1088,7 +1090,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.7";
+const APP_VERSION = "v11.8";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
