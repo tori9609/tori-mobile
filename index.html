@@ -522,11 +522,35 @@ const FOLD_V = ["様子見", "やめた"];
 function mRow(m){
   const s = m.stats || {};
   const note = m.verdict === "未検証" ? m.reason : s.trades != null && s.trades > 0 && s.trades < 30 ? `回数が少ない(${s.trades}回)` : "";
-  return `<tr><td class="lab"><button class="link" onclick="openMethod('${esc(m.key)}')">${esc(m.label)} ›</button>
+  return `<tr><td class="lab"><button class="link" onclick="openMethod('${esc(m.key)}')">${esc(m.label)} ›</button>${adoptTag(m.adoption)}
     <span class="sub">${esc(m.kind)}${note ? "・" + esc(note) : ""}</span></td>
     <td class="${cls(s.annual)}">${annualTxt(s.annual)}</td><td>${tag(m.verdict)}</td></tr>`;
 }
 const PERSON = "人物の手法";
+// 採用状況(PCの backend/app/adoption.py。2026-12-18、v12.0)。捨てる=「不採用」の印だけで、手法と記録は残す
+const ADOPCLS = { "採用": "go", "採る": "go", "参考": "normal", "不採用": "stop", "捨てる": "stop", "検証中": "wait" };
+const ADOPWORD = { "採る": "売買の決まりに入れる", "参考": "判断の材料にだけ使う", "捨てる": "使わない(コードは残し「不採用」の印)", "検証中": "利益の根拠が足りない。紙上で確かめる" };
+const adoptTag = a => a ? ` <span class="tag ${ADOPCLS[a.mark] || "off"}">${esc(a.mark)}</span>` : "";
+function adoptionCard(){
+  const a = snap.methods?.adoption;
+  if (!a?.groups) return "";
+  const grp = g => `<details class="fold"${g.status === "採る" ? " open" : ""}><summary><span class="tag ${ADOPCLS[g.status] || "off"}">${esc(g.status)}</span> ${g.items.length}件・${esc(ADOPWORD[g.status] || "")}<span aria-hidden="true">›</span></summary>
+    <table class="tbl"><tbody>${g.items.map(x => `<tr><td class="lab">${g.status === "捨てる" ? "不採用:" : ""}${esc(x.name)}<span class="sub">${esc(x.reason)}</span></td></tr>`).join("")}</tbody></table></details>`;
+  return `<section class="card"><h2>採用状況</h2>${a.groups.map(grp).join("")}
+    <p class="note">${esc(a.source)}(${esc(ymd(a.decided))})。前半(〜2021)と後半(2022〜)の両方で効くかで仕分けた。${esc(a.note)}</p></section>` + paperCard(a.long_term_paper);
+}
+// 長期の型3つの紙上の記録(前向きの検証。実際の資金は入れない)
+function paperCard(p){
+  if (!p || p.error || !p.rows?.length) return "";
+  const keys = Object.keys(p.labels || {});
+  const pc = v => v == null ? "—" : `${v > 0 ? "+" : ""}${Number(v).toFixed(1)}%`;
+  const rows = p.rows.map(r => `<tr><td class="lab">${esc(ymd(r.day))}${r.first_bd ? "" : "<span class=\"sub\">初回(手で作った月)</span>"}<span class="sub">TOPIX ${pc(r.topix_pct)}</span></td>
+    ${keys.map(k => `<td class="${cls(r.types[k]?.vs_topix)}">${pc(r.types[k]?.pct)}<span class="sub">TOPIX比 ${pc(r.types[k]?.vs_topix)}</span></td>`).join("")}</tr>`).join("");
+  return `<section class="card"><h2>長期の型の紙上の記録</h2>
+    <table class="tbl"><thead><tr><th>入れ替え日</th>${keys.map(k => `<th>${esc(p.labels[k])}</th>`).join("")}</tr></thead><tbody>${rows}
+    <tr><td class="lab">通算<span class="sub">TOPIX ${pc(p.topix_total_pct)}</span></td>${keys.map(k => `<td class="${cls((p.total_pct?.[k] ?? 0) - (p.topix_total_pct ?? 0))}">${pc(p.total_pct?.[k])}<span class="sub">上回った月 ${p.beat?.[k] ?? 0}/${p.rows.length}</span></td>`).join("")}</tr></tbody></table>
+    <p class="note">${esc(p.note || "")}</p></section>`;
+}
 // 今日の相場区分と、共通の検証期間(PCの tools/method_context.py)
 function ctxCard(){
   const c = snap.methods?.context;
@@ -540,7 +564,7 @@ function methodsNew(){
   const table = rows => `<table class="tbl"><thead><tr><th>手法</th><th>年あたり</th><th>判定</th></tr></thead><tbody>${rows.map(mRow).join("")}</tbody></table>`;
   const person = METHODS.filter(m => m.kind === PERSON), rest = METHODS.filter(m => m.kind !== PERSON);
   const live = rest.filter(m => !FOLD_V.includes(m.verdict)), folded = rest.filter(m => FOLD_V.includes(m.verdict));
-  return ctxCard() + `<section class="card"><h2>手法の成績</h2>${table(live)}
+  return adoptionCard() + ctxCard() + `<section class="card"><h2>手法の成績</h2>${table(live)}
     ${folded.length ? `<details class="fold"><summary>様子見・やめた手法(${folded.length})<span aria-hidden="true">›</span></summary>${table(folded)}</details>` : ""}
     <p class="note">年あたり=過去データでの試算(長期の型は税引き後、スイングは費用込み)。手法の名前を押すと、条件・成績・年ごとの相場との比べ・改善の試しが開きます。</p></section>`
     + (person.length ? `<section class="card"><h2>人物ごとの手法(${person.length})</h2>${table(person)}
@@ -940,6 +964,7 @@ function methodBody(m){
   if (m.context_note) h += `<section class="card"><p class="note">${esc(m.context_note)}</p></section>`;
   h += regimeCard(m) + improveCard(m) + entryCard(m);
   h += mTrades(m.trades || {});
+  if (m.adoption) h += `<section class="card"><h2>採用状況</h2><div>${adoptTag(m.adoption)}</div><p>${esc(m.adoption.reason)}</p></section>`;
   h += `<section class="card"><h2>判定</h2><div>${tag(m.verdict)}</div><p>${esc(m.reason)}</p>
     <p class="note">使う=続けて使う・試す=少ない量で試す・様子見=今は使わない・やめた=使うのをやめた・未検証=成績がまだない。</p></section>`;
   return h;
@@ -1107,7 +1132,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.9";
+const APP_VERSION = "v12.0";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
