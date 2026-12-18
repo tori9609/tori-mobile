@@ -454,9 +454,26 @@ function today(){
      <button class="btn" onclick="act('refresh')">最新にする</button></div>
      <p class="note">注文はこの画面からは出ません。証券会社のアプリで出してください。</p>`;
 }
+// 騰落レシオ(プライム25日・参考)。売買の決まりには使わない(v11.9)
+function breadthCard(){
+  const b = D().breadth;
+  if (!b) return "";
+  const v = b.value != null ? Number(b.value).toFixed(1) : null;
+  return `<section class="card"><h2>騰落レシオ(プライム25日・参考)</h2><div class="stats">
+    ${stat("25日", v ?? "未計算", v ? `${b.as_of ? md(b.as_of) + "まで" : ""}` : esc(b.reason || ""))}
+    ${v ? stat(`${b.low_mark || 80}以下`, b.low ? "はい" : "いいえ", "") : ""}</div>
+    <p class="note">東証プライムの値上がり÷値下がり(25営業日)。参考の目印で、売買の決まりには使いません。</p></section>`;
+}
 function fut(){
-  const h = tiles([...kpisOf("home"), ...kpisOf("fut")]) + listsOf("fut").map(listCard).join("");
+  const h = breadthCard() + tiles([...kpisOf("home"), ...kpisOf("fut")]) + listsOf("fut").map(listCard).join("");
   return head("先物") + (h || `<p class="empty">まだ表示するものがありません</p>`);
+}
+// 全銘柄の日足のそろい具合(売買のない日として確かめ済みの銘柄も数える。v11.9)
+function barsNote(){
+  const b = D().bars;
+  if (!b || b.error || !b.total) return "";
+  return `<p class="note">全銘柄の日足:${md(b.expected)}まで ${b.fresh.toLocaleString()}/${b.total.toLocaleString()}銘柄そろい`
+    + `(うち売買のない日として確かめ済み ${b.checked}・足りない ${b.missing}・外した ${b.out})</p>`;
 }
 
 // ---------- 現物(候補・保有・手法) ----------
@@ -553,7 +570,7 @@ function screenLedger(){
 }
 function swing(){
   const segs = [["cand", "候補"], ["hold", "保有"], ["meth", "手法"]];
-  const body = genSeg === "hold" ? holdingsView() : genSeg === "meth" ? methods() : candidates();
+  const body = genSeg === "hold" ? holdingsView() : genSeg === "meth" ? methods() + barsNote() : candidates();
   return head("現物") + `<div class="seg" role="group" aria-label="表示の切り替え">${segs.map(([k, n]) =>
     `<button aria-pressed="${genSeg === k}" onclick="setSeg('${k}')">${n}</button>`).join("")}</div>` + body;
 }
@@ -1090,7 +1107,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v11.8";
+const APP_VERSION = "v11.9";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
