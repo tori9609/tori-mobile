@@ -408,21 +408,21 @@ function moneyCard(m){
     ${m.buying_power != null ? stat("買える余力", yen(m.buying_power), esc(m.buying_power_src || "") + (m.buying_power_at ? " " + esc(mdhm(m.buying_power_at)) : "")) : ""}
     ${stat("損の上限の合計", yen(m.risk_total), `枠 ${yen(m.risk_cap)} の ${rate ?? "—"}%`)}</div>
     ${rate != null ? `<div class="meter ${rate >= 80 ? "hi" : ""}" role="meter" aria-valuenow="${rate}" aria-valuemin="0" aria-valuemax="100" aria-label="損の上限の合計の割合"><i style="width:${rate}%"></i></div>` : ""}
-    <p class="note">損の上限=損切りで売ったときの損。保有と、指値を入れた候補の合計です。1回 ${yen(m.per_trade)}まで・1銘柄 ${yen(m.per_stock)}まで。</p></section>`;
+    <p class="note">損の上限=損切りで売ったときの損。保有と、指値を入れた候補の合計です。${m.no_stop_count ? `損切りなし(本人判断)の保有${m.no_stop_count}本の含み損は数えません(これから買う分だけで数える)。` : ""}1回 ${yen(m.per_trade)}まで・1銘柄 ${yen(m.per_stock)}まで。</p></section>`;
 }
 function holdRow(h){
   const to = num(h.to_stop_pct);
   return `<div class="row"><div class="main"><span class="name"><span class="code">${esc(h.code)}</span>${esc(h.name || "")}</span>
-    <span class="sub">${h.danger ? `<span class="down">危険サインA(${esc(h.danger)})</span>・` : ""}${h.entry != null ? "取得 " + price(h.entry) + "・" : ""}${h.stop != null ? "損切り " + price(h.stop) : "損切り未設定"}・${fmt(h.shares, "株")}</span></div>
-    <span class="num">${to != null ? `<span class="${to > -3 ? "down" : ""}">損切りまで ${to}%</span>` : "—"}<br>
+    <span class="sub">${h.danger ? `<span class="down">危険サインA(${esc(h.danger)})</span>・` : ""}${h.entry != null ? "取得 " + price(h.entry) + "・" : ""}${h.no_stop ? esc(h.stop_label || "損切りなし(本人判断)") : h.stop != null ? "損切り " + price(h.stop) : "損切り未設定"}・${fmt(h.shares, "株")}</span></div>
+    <span class="num">${to != null ? `<span class="${to > -3 ? "down" : ""}">損切りまで ${to}%</span>` : h.price != null ? "今 " + price(h.price) : "—"}<br>
     <span class="sub ${cls(h.pnl)}">${h.pnl != null ? yen(h.pnl, true) : ""}</span></span></div>`;
 }
 function holdCard(t){
   const src = t.holdings_src === "ペーパー" ? "ペーパーの記録(練習)" : t.holdings_src || "";
-  // 投信(本人が入れた保有一覧の分。今の値は取っていないので取得額だけ。v11.6)
+  // 投信(SBIのCSVなら評価額と損益も。本人の入力だけなら取得額。v12.1)
   const funds = (t.funds || []).map(f => `<div class="row"><div class="main"><span class="name">${esc(f.name)}</span>
-    <span class="sub">投信・${fmt(f.units, "口")}・取得単価 ${price(f.entry)}(1万口あたり)</span></div>
-    <span class="num">${f.cost != null ? yen(f.cost) : "—"}<br><span class="sub">取得額</span></span></div>`).join("");
+    <span class="sub">投信・${fmt(f.units, "口")}・取得単価 ${price(f.entry)}(1万口あたり)${f.no_stop ? "・" + esc(f.stop_label || "損切りなし(本人判断)") : ""}</span></div>
+    <span class="num">${f.value != null ? yen(f.value) + `<br><span class="sub ${cls(f.pnl)}">${yen(f.pnl, true)}</span>` : (f.cost != null ? yen(f.cost) : "—") + `<br><span class="sub">取得額</span>`}</span></div>`).join("");
   return `<section class="card list"><h2>保有と損切りまでの距離</h2>${t.holdings.map(holdRow).join("")}${funds}
     <p class="note legend" style="border:0">${esc(src)}。損切りまで=今の値から損切りの値までの下げ幅。</p></section>`;
 }
@@ -1132,7 +1132,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v12.0";
+const APP_VERSION = "v12.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
