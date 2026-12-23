@@ -116,7 +116,7 @@ button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);
 .rule dd{margin:2px 0 12px;font-size:.9375rem;line-height:1.65}.rule dd:last-child{margin-bottom:0}
 /* v11 判断しやすい画面:状態の札・切り替え・枠の棒・やること */
 .saka-a{color:var(--saka-above)}.saka-b{color:var(--saka-below)}
-.saka-svg{width:100%;height:auto;display:block}.saka-svg text{fill:var(--sub);font-size:10px}
+.saka-svg{width:100%;height:auto;display:block}.stats.two{grid-template-columns:1fr 1fr}.saka-svg text{fill:var(--sub);font-size:10px}
 :root{--go-bg:#E3F4EC;--go-ink:#17663F;--hold-bg:#ECEBFD;--hold-ink:#3F37C9;--off-ink:var(--sub);--meter-h:8px}
 @media (prefers-color-scheme:dark){:root{--go-bg:#123224;--go-ink:#7FD8AE;--hold-bg:#26244A;--hold-ink:#B9B5FF}}
 .tag{display:inline-block;font-size:var(--fs-tag);font-weight:700;padding:3px 10px;border-radius:var(--radius-pill);white-space:nowrap;line-height:1.4}
@@ -474,43 +474,83 @@ function sakaTxt(r){
   const v = r.saka_pos * 100;
   return `<span class="${v >= 0 ? "saka-a" : "saka-b"}">坂から ${v >= 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
 }
-let sakaView = "front";
+let sakaView = "front", sakaPick = null;
 window.setSaka = v => { sakaView = v; render(); };
-function sakaChart(k){
-  const W = 340, H = 180, L = 34, R = 6, T = 6, B = 18;
-  if (sakaView === "side") {
-    const pts = k.side, me = Math.max(...pts.map(p => p[2])) * 1.1, mp = Math.max(...pts.map(p => p[1])) * 1.1;
-    const x = e => L + e / me * (W - L - R), y = v => H - B - v / mp * (H - B - T), avg = k.rays[1];
-    return `<svg viewBox="0 0 ${W} ${H}" class="saka-svg" role="img" aria-label="EPSと株価">${k.rays.map(r => { const e = Math.min(me, mp / r);
-      return `<line x1="${x(0)}" y1="${y(0)}" x2="${x(e)}" y2="${y(e * r)}" stroke="var(--${r === avg ? "sub" : "line"})" ${r === avg ? 'stroke-dasharray="4 3"' : ""}/><text x="${x(e) - 2}" y="${y(e * r) + 10}" text-anchor="end">${r === avg ? "平均" + r : r}倍</text>`; }).join("")}
-      ${pts.map(p => `<circle cx="${x(p[2])}" cy="${y(p[1])}" r="1.4" fill="var(--saka-${p[1] >= p[2] * avg ? "above" : "below"})"/>`).join("")}
-      <text x="${W - R}" y="${H - 4}" text-anchor="end">EPS→</text></svg>`;
-  }
-  const pts = k.series, t = d => new Date(d).getTime(), t0 = t(pts[0][0]), t1 = t(pts[pts.length - 1][0]);
-  const vals = pts.flatMap(p => p[2] == null ? [p[1]] : [p[1], p[2]]), lo = Math.log(Math.min(...vals) * .95), hi = Math.log(Math.max(...vals) * 1.05);
-  const x = d => L + (t(d) - t0) / (t1 - t0) * (W - L - R), y = v => H - B - (Math.log(v) - lo) / (hi - lo) * (H - B - T);
+window.pickSaka = c => { sakaPick = sakaPick === c ? null : c; render(); };
+const sakaNum = (v, d = 0) => v == null ? "—" : Number(v).toLocaleString("ja-JP", { maximumFractionDigits: d, minimumFractionDigits: d });
+const sakaPct = v => v == null ? "—" : `<span class="${v >= 0 ? "saka-a" : "saka-b"}">${v >= 0 ? "+" : ""}${(v * 100).toFixed(1)}%</span>`;
+const KW = 340, KH = 200, KL = 38, KR = 8, KT = 18, KB = 18;
+// 目印の名前:右の端では左に寄せ、「現在」は点の下に書く
+const sakaLabel = (x, y, k, label) => `<text x="${x > KW * 0.75 ? x - 5 : x + 5}" y="${k === "now" ? y + 12 : y - 5}" text-anchor="${x > KW * 0.75 ? "end" : "start"}">${esc(String(label).split("(")[0])}</text>`;
+// 正面:時間 × 株価(縦は対数)。株価と坂のあいだを、坂より上は赤系・下は青緑で塗る。坂が大きく下に外れた日は枠で切る
+function sakaFront(pts, marks){
+  const t = d => new Date(d).getTime(), t0 = t(pts[0][0]), t1 = t(pts[pts.length - 1][0]);
+  const cs = pts.map(p => p[1]), lo = Math.min(...cs) * 0.7, hi = Math.max(...pts.flatMap(p => p[2] == null ? [p[1]] : [p[1], p[2]])) * 1.05;
+  const x = d => KL + (t(d) - t0) / (t1 - t0) * (KW - KL - KR), y = v => KH - KB - (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) * (KH - KB - KT);
   let fill = "", pl = "", sl = "";
   pts.forEach((p, i) => {
-    pl += `${i ? "L" : "M"}${x(p[0])},${y(p[1])}`;
-    if (p[2] != null) sl += `${i && pts[i - 1][2] != null ? "L" : "M"}${x(p[0])},${y(p[2])}`;
+    pl += `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`;
+    if (p[2] != null && p[2] > 0) sl += `${i && pts[i - 1][2] != null ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[2]).toFixed(1)}`;
     const a = pts[i - 1];
-    if (a && a[2] != null && p[2] != null) fill += `<polygon points="${x(a[0])},${y(a[1])} ${x(p[0])},${y(p[1])} ${x(p[0])},${y(p[2])} ${x(a[0])},${y(a[2])}" fill="var(--saka-${a[1] + p[1] >= a[2] + p[2] ? "above" : "below"})" opacity=".35"/>`;
+    if (a && a[2] != null && p[2] != null) fill += `<polygon points="${x(a[0]).toFixed(1)},${y(a[1]).toFixed(1)} ${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)} ${x(p[0]).toFixed(1)},${y(p[2]).toFixed(1)} ${x(a[0]).toFixed(1)},${y(a[2]).toFixed(1)}" fill="var(--saka-${a[1] + p[1] >= a[2] + p[2] ? "above" : "below"})" opacity=".35"/>`;
   });
-  const marks = k.markers.filter(m => m.close && m.date >= pts[0][0]).map(m => `<circle cx="${x(m.date)}" cy="${y(m.close)}" r="3" fill="var(--card)" stroke="var(--ink)"/>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" class="saka-svg" role="img" aria-label="時間と株価、下に坂">${fill}<path d="${sl}" fill="none" stroke="var(--sub)" stroke-dasharray="4 3"/><path d="${pl}" fill="none" stroke="var(--ink)" stroke-width="1.2"/>${marks}
-    <text x="${L}" y="${H - 4}">${pts[0][0].slice(0, 4)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${pts[pts.length - 1][0].slice(0, 4)}</text></svg>`;
+  const ticks = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 40000, 80000].filter(v => v >= lo && v <= hi).slice(-4);
+  const years = [...new Set(pts.map(p => p[0].slice(0, 4)))], step = Math.ceil(years.length / 5);
+  const first = pts.find(p => p[2] != null);
+  const mk = (marks || []).filter(m => m.close && m.date >= pts[0][0]).map(m => `<circle cx="${x(m.date)}" cy="${y(m.close)}" r="3" fill="var(--card)" stroke="var(--ink)"/>${sakaLabel(x(m.date), y(m.close), m.key, m.label)}`).join("");
+  return `<svg viewBox="0 0 ${KW} ${KH}" class="saka-svg" role="img" aria-label="時間と株価、下に坂"><clipPath id="sk${pts.length}"><rect x="${KL}" y="${KT}" width="${KW - KL - KR}" height="${KH - KT - KB}"/></clipPath>
+    <g clip-path="url(#sk${pts.length})">${fill}<path d="${sl}" fill="none" stroke="var(--sub)" stroke-dasharray="4 3"/><path d="${pl}" fill="none" stroke="var(--ink)" stroke-width="1.2"/></g>
+    ${first && first[0] > pts[0][0] ? `<text x="${(x(pts[0][0]) + x(first[0])) / 2}" y="${KH - KB - 4}" text-anchor="middle">坂はデータなし</text>` : ""}
+    ${ticks.map(v => `<text x="2" y="${y(v) + 3}">${v.toLocaleString("ja-JP")}</text>`).join("")}
+    ${years.filter((yy, i) => i % step === 0 && yy + "-01-01" >= pts[0][0]).map(yy => `<text x="${x(yy + "-01-01")}" y="${KH - 4}" text-anchor="middle">${yy}</text>`).join("")}${mk}</svg>`;
+}
+// 横:EPS × 株価。原点からの直線が PER の倍率(10倍・平均・30倍・70倍)
+function sakaSide(k){
+  const pts = k.side, me = Math.max(...pts.map(p => p[2])) * 1.1, mp = Math.max(...pts.map(p => p[1])) * 1.1;
+  const x = e => KL + e / me * (KW - KL - KR), y = v => KH - KB - v / mp * (KH - KB - KT), avg = k.rays[1];
+  const mk = k.markers.filter(m => m.eps && m.close).map(m => `<circle cx="${x(m.eps)}" cy="${y(m.close)}" r="3" fill="var(--card)" stroke="var(--ink)"/>${sakaLabel(x(m.eps), y(m.close), m.key, m.label)}`).join("");
+  return `<svg viewBox="0 0 ${KW} ${KH}" class="saka-svg" role="img" aria-label="EPSと株価、原点からPERの直線">${k.rays.map(r => { const e = Math.min(me, mp / r);
+      return `<line x1="${x(0)}" y1="${y(0)}" x2="${x(e)}" y2="${y(e * r)}" stroke="var(--${r === avg ? "sub" : "line"})" ${r === avg ? 'stroke-dasharray="4 3"' : ""}/><text x="${x(e) - 2}" y="${y(e * r) + 10}" text-anchor="end">${r === avg ? "平均" + r : r}倍</text>`; }).join("")}
+    ${pts.map(p => `<circle cx="${x(p[2]).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="1.4" fill="var(--saka-${p[1] >= p[2] * avg ? "above" : "below"})"/>`).join("")}${mk}
+    <text x="2" y="${KT + 8}">株価↑</text><text x="${KW - KR}" y="${KH - 4}" text-anchor="end">EPS(円)→</text></svg>`;
+}
+// 真上:時間 × EPS
+function sakaTop(k){
+  const pts = k.series.filter(p => p[2] != null), t = d => new Date(d).getTime(), t0 = t(pts[0][0]), t1 = t(pts[pts.length - 1][0]);
+  const es = pts.map(p => p[2]), lo = Math.min(...es) * 0.9, hi = Math.max(...es) * 1.05;
+  const x = d => KL + (t(d) - t0) / (t1 - t0) * (KW - KL - KR), y = v => KH - KB - (v - lo) / (hi - lo) * (KH - KB - KT);
+  const years = [...new Set(pts.map(p => p[0].slice(0, 4)))], step = Math.ceil(years.length / 5);
+  return `<svg viewBox="0 0 ${KW} ${KH}" class="saka-svg" role="img" aria-label="時間とEPS"><path d="${pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[2]).toFixed(1)}`).join("")}" fill="none" stroke="var(--ink)" stroke-width="1.2"/>
+    ${[lo, hi].map(v => `<text x="2" y="${y(v) + 3}">${Math.round(v).toLocaleString("ja-JP")}</text>`).join("")}
+    ${years.filter((yy, i) => i % step === 0 && yy + "-01-01" >= pts[0][0]).map(yy => `<text x="${x(yy + "-01-01")}" y="${KH - 4}" text-anchor="middle">${yy}</text>`).join("")}<text x="${KW - KR}" y="${KT + 8}" text-anchor="end">EPS(円)</text></svg>`;
 }
 function sakaCard(){
   const k = D().saka;
   if (!k) return "";
-  const n = k.now, v = n.pos != null ? n.pos * 100 : null;
-  return `<section class="card"><h2>株価とEPSの坂(日経平均)</h2><div class="stats">
-    ${stat("坂から", v == null ? "—" : `<span class="${v >= 0 ? "saka-a" : "saka-b"}">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</span>`, md(n.date))}
-    ${stat("PER", `${n.per}倍`, `平均 ${k.avg.median}倍`)}${stat("EPS", price(n.eps), `坂 ${price(n.slope)}`)}</div>
+  const n = k.now, lc = k.last_close;
+  const chart = sakaView === "side" ? sakaSide(k) : sakaView === "top" ? sakaTop(k) : sakaFront(k.series.map(p => [p[0], p[1], p[3]]), k.markers);
+  const ep = k.eps_period || {};
+  return `<section class="card"><h2>株価とEPSの坂(日経平均)</h2><div class="stats two">
+    ${stat("日経平均", sakaNum(n.close, 2), md(n.date))}${stat("坂からの位置", sakaPct(n.pos))}
+    ${stat("PER / 平均PER", `${sakaNum(n.per, 2)}倍`, `平均 ${sakaNum(k.avg.median, 2)}倍`)}${stat("EPS / 坂", sakaNum(n.eps, 2), `坂 ${sakaNum(n.slope, 2)}`)}</div>
     <p class="note">${esc(k.sentence)}</p>
-    <div class="seg" role="group" aria-label="見方の切り替え">${[["front", "正面"], ["side", "横"]].map(([a, b]) => `<button aria-pressed="${sakaView === a}" onclick="setSaka('${a}')">${b}</button>`).join("")}</div>
-    ${sakaChart(k)}
-    <details class="note"><summary>出どころと式</summary>${esc(k.line)}。PER は${esc(k.per_kind)}。</details></section>`;
+    <div class="seg" role="group" aria-label="見方の切り替え">${[["front", "正面"], ["side", "横"], ["top", "真上"]].map(([a, b]) => `<button aria-pressed="${sakaView === a}" onclick="setSaka('${a}')">${b}</button>`).join("")}</div>
+    ${sakaView === "top" ? "" : `<p class="note"><span class="saka-a">■ 坂より上(期待先行)</span> <span class="saka-b">■ 坂より下(もうけの割に安い)</span></p>`}
+    ${chart}
+    <details class="note"><summary>出どころと式</summary>${esc(k.formula)}。PER は${esc(k.per_kind)}。平均PER ${sakaNum(k.avg.median, 2)}倍は${esc(k.avg.rule || "中央値")}(${esc(k.avg.from)}〜${esc(k.avg.to)}、${sakaNum(k.avg.days)}日。平均値なら ${sakaNum(k.avg.mean, 2)}倍)。EPS があるのは ${esc(ep.from || "—")}〜${esc(ep.to || "—")}(それより前は坂のデータなし)。${lc && lc.date !== n.date ? `最新の終値 ${sakaNum(lc.close, 2)}(${md(lc.date)})は PER の公表待ち。` : ""}<br>${(k.sources || []).map(esc).join("<br>")}</details></section>${sakaStocks(k)}`;
+}
+// 保有と候補の坂からの位置。行を押すと、その銘柄の坂(正面)を開く
+function sakaStocks(k){
+  const st = k.stocks || [];
+  if (!st.length) return "";
+  const rows = st.map(s => {
+    const open = sakaPick === s.code;
+    const sub = s.status === "ok" ? `株価 ${sakaNum(s.close, 1)}・EPS ${sakaNum(s.eps, 1)}・PER ${sakaNum(s.per, 1)}倍(平均 ${sakaNum(s.avg_per, 1)}倍)` : `株価 ${sakaNum(s.close, 1)}`;
+    return `<button class="row" onclick="pickSaka('${esc(s.code)}')" aria-expanded="${open}" aria-label="${esc(s.name || s.code)}の坂を${open ? "閉じる" : "開く"}"><span class="main"><span class="name">${esc(s.code)} ${esc(s.name || "")}</span>
+      <span class="sub">${esc(s.kind)}・${sub}</span></span><span class="num">${s.pos != null ? sakaPct(s.pos) : `<span class="sub">${esc(s.status)}</span>`}</span></button>
+      ${open && s.series && s.series.length > 1 ? `<p class="note">平均PER ${sakaNum(s.avg_per, 2)}倍(${esc(s.per_from)}〜${esc(s.per_to)}の中央値)${s.splits && s.splits.length ? "・分割 " + s.splits.map(([d, r]) => `${esc(d)} ${r}倍`).join("、") + " に合わせて EPS を直した" : ""}</p>${sakaFront(s.series, [])}` : ""}`;
+  }).join("");
+  return `<section class="card"><h2>保有と候補の坂</h2>${rows}<details class="note"><summary>決め方と出どころ</summary>${esc(k.stocks_rule)}<br>${esc(k.stocks_source)}</details></section>`;
 }
 function fut(){
   const h = sakaCard() + breadthCard() + tiles([...kpisOf("home"), ...kpisOf("fut")]) + listsOf("fut").map(listCard).join("");
@@ -1180,7 +1220,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v12.2";
+const APP_VERSION = "v12.3";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
