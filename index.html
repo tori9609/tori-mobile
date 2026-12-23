@@ -18,12 +18,14 @@
   --up:#1F8A5B;--down:#C2261B;--warn-bg:#FDF3E1;--warn-ink:#8A4B08;--on-accent:#FFFFFF;
   --accent-text:var(--accent);--safe-b:env(safe-area-inset-bottom,0px);
   --s-me:#4F46E5;--s-topix:#B7791F;
+  --saka-above:#C9483D;--saka-below:#1A8F87;
   --radius-pill:999px;--radius-tag:6px;--touch:44px;--fs-tag:.75rem;--fs-sec:1.0625rem;
 }
 @media (prefers-color-scheme:dark){:root{
   --ink:#F1F2F4;--sub:#9EA3AD;--bg:#0E0F12;--card:#17191E;--line:#2A2D34;--seg:#22252B;
   --up:#2FA572;--down:#FF7A6E;--warn-bg:#3A2A10;--warn-ink:#F5C77E;
   --s-me:#7C74F2;--s-topix:#C9922E;
+  --saka-above:#F0776B;--saka-below:#39C5BB;
   --accent-text:color-mix(in srgb,var(--accent) 55%,white);color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);
@@ -113,6 +115,8 @@ button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);
 .rule{margin:0}.rule dt{font-size:.8125rem;font-weight:700;color:var(--sub)}
 .rule dd{margin:2px 0 12px;font-size:.9375rem;line-height:1.65}.rule dd:last-child{margin-bottom:0}
 /* v11 判断しやすい画面:状態の札・切り替え・枠の棒・やること */
+.saka-a{color:var(--saka-above)}.saka-b{color:var(--saka-below)}
+.saka-svg{width:100%;height:auto;display:block}.saka-svg text{fill:var(--sub);font-size:10px}
 :root{--go-bg:#E3F4EC;--go-ink:#17663F;--hold-bg:#ECEBFD;--hold-ink:#3F37C9;--off-ink:var(--sub);--meter-h:8px}
 @media (prefers-color-scheme:dark){:root{--go-bg:#123224;--go-ink:#7FD8AE;--hold-bg:#26244A;--hold-ink:#B9B5FF}}
 .tag{display:inline-block;font-size:var(--fs-tag);font-weight:700;padding:3px 10px;border-radius:var(--radius-pill);white-space:nowrap;line-height:1.4}
@@ -415,7 +419,7 @@ function holdRow(h){
   return `<div class="row"><div class="main"><span class="name"><span class="code">${esc(h.code)}</span>${esc(h.name || "")}</span>
     <span class="sub">${h.danger ? `<span class="down">危険サインA(${esc(h.danger)})</span>・` : ""}${h.entry != null ? "取得 " + price(h.entry) + "・" : ""}${h.no_stop ? esc(h.stop_label || "損切りなし(本人判断)") : h.stop != null ? "損切り " + price(h.stop) : "損切り未設定"}・${fmt(h.shares, "株")}</span></div>
     <span class="num">${to != null ? `<span class="${to > -3 ? "down" : ""}">損切りまで ${to}%</span>` : h.price != null ? "今 " + price(h.price) : "—"}<br>
-    <span class="sub ${cls(h.pnl)}">${h.pnl != null ? yen(h.pnl, true) : ""}</span></span></div>`;
+    <span class="sub ${cls(h.pnl)}">${h.pnl != null ? yen(h.pnl, true) : ""}</span>${sakaTxt(h) ? "<br>" + sakaTxt(h) : ""}</span></div>`;
 }
 function holdCard(t){
   const src = t.holdings_src === "ペーパー" ? "ペーパーの記録(練習)" : t.holdings_src || "";
@@ -464,8 +468,52 @@ function breadthCard(){
     ${v ? stat(`${b.low_mark || 80}以下`, b.low ? "はい" : "いいえ", "") : ""}</div>
     <p class="note">東証プライムの値上がり÷値下がり(25営業日)。参考の目印で、売買の決まりには使いません。</p></section>`;
 }
+// 株価とEPSの坂(v12.2):坂 = EPS × 平均PER。株価が坂より上は期待先行、下はもうけの割に安い。表示だけ
+function sakaTxt(r){
+  if (r.saka_pos == null) return r.saka_status && r.saka_status !== "ok" ? `<span class="sub">${esc(r.saka_status)}</span>` : "";
+  const v = r.saka_pos * 100;
+  return `<span class="${v >= 0 ? "saka-a" : "saka-b"}">坂から ${v >= 0 ? "+" : ""}${v.toFixed(1)}%</span>`;
+}
+let sakaView = "front";
+window.setSaka = v => { sakaView = v; render(); };
+function sakaChart(k){
+  const W = 340, H = 180, L = 34, R = 6, T = 6, B = 18;
+  if (sakaView === "side") {
+    const pts = k.side, me = Math.max(...pts.map(p => p[2])) * 1.1, mp = Math.max(...pts.map(p => p[1])) * 1.1;
+    const x = e => L + e / me * (W - L - R), y = v => H - B - v / mp * (H - B - T), avg = k.rays[1];
+    return `<svg viewBox="0 0 ${W} ${H}" class="saka-svg" role="img" aria-label="EPSと株価">${k.rays.map(r => { const e = Math.min(me, mp / r);
+      return `<line x1="${x(0)}" y1="${y(0)}" x2="${x(e)}" y2="${y(e * r)}" stroke="var(--${r === avg ? "sub" : "line"})" ${r === avg ? 'stroke-dasharray="4 3"' : ""}/><text x="${x(e) - 2}" y="${y(e * r) + 10}" text-anchor="end">${r === avg ? "平均" + r : r}倍</text>`; }).join("")}
+      ${pts.map(p => `<circle cx="${x(p[2])}" cy="${y(p[1])}" r="1.4" fill="var(--saka-${p[1] >= p[2] * avg ? "above" : "below"})"/>`).join("")}
+      <text x="${W - R}" y="${H - 4}" text-anchor="end">EPS→</text></svg>`;
+  }
+  const pts = k.series, t = d => new Date(d).getTime(), t0 = t(pts[0][0]), t1 = t(pts[pts.length - 1][0]);
+  const vals = pts.flatMap(p => p[2] == null ? [p[1]] : [p[1], p[2]]), lo = Math.log(Math.min(...vals) * .95), hi = Math.log(Math.max(...vals) * 1.05);
+  const x = d => L + (t(d) - t0) / (t1 - t0) * (W - L - R), y = v => H - B - (Math.log(v) - lo) / (hi - lo) * (H - B - T);
+  let fill = "", pl = "", sl = "";
+  pts.forEach((p, i) => {
+    pl += `${i ? "L" : "M"}${x(p[0])},${y(p[1])}`;
+    if (p[2] != null) sl += `${i && pts[i - 1][2] != null ? "L" : "M"}${x(p[0])},${y(p[2])}`;
+    const a = pts[i - 1];
+    if (a && a[2] != null && p[2] != null) fill += `<polygon points="${x(a[0])},${y(a[1])} ${x(p[0])},${y(p[1])} ${x(p[0])},${y(p[2])} ${x(a[0])},${y(a[2])}" fill="var(--saka-${a[1] + p[1] >= a[2] + p[2] ? "above" : "below"})" opacity=".35"/>`;
+  });
+  const marks = k.markers.filter(m => m.close && m.date >= pts[0][0]).map(m => `<circle cx="${x(m.date)}" cy="${y(m.close)}" r="3" fill="var(--card)" stroke="var(--ink)"/>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="saka-svg" role="img" aria-label="時間と株価、下に坂">${fill}<path d="${sl}" fill="none" stroke="var(--sub)" stroke-dasharray="4 3"/><path d="${pl}" fill="none" stroke="var(--ink)" stroke-width="1.2"/>${marks}
+    <text x="${L}" y="${H - 4}">${pts[0][0].slice(0, 4)}</text><text x="${W - R}" y="${H - 4}" text-anchor="end">${pts[pts.length - 1][0].slice(0, 4)}</text></svg>`;
+}
+function sakaCard(){
+  const k = D().saka;
+  if (!k) return "";
+  const n = k.now, v = n.pos != null ? n.pos * 100 : null;
+  return `<section class="card"><h2>株価とEPSの坂(日経平均)</h2><div class="stats">
+    ${stat("坂から", v == null ? "—" : `<span class="${v >= 0 ? "saka-a" : "saka-b"}">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</span>`, md(n.date))}
+    ${stat("PER", `${n.per}倍`, `平均 ${k.avg.median}倍`)}${stat("EPS", price(n.eps), `坂 ${price(n.slope)}`)}</div>
+    <p class="note">${esc(k.sentence)}</p>
+    <div class="seg" role="group" aria-label="見方の切り替え">${[["front", "正面"], ["side", "横"]].map(([a, b]) => `<button aria-pressed="${sakaView === a}" onclick="setSaka('${a}')">${b}</button>`).join("")}</div>
+    ${sakaChart(k)}
+    <details class="note"><summary>出どころと式</summary>${esc(k.line)}。PER は${esc(k.per_kind)}。</details></section>`;
+}
 function fut(){
-  const h = breadthCard() + tiles([...kpisOf("home"), ...kpisOf("fut")]) + listsOf("fut").map(listCard).join("");
+  const h = sakaCard() + breadthCard() + tiles([...kpisOf("home"), ...kpisOf("fut")]) + listsOf("fut").map(listCard).join("");
   return head("先物") + (h || `<p class="empty">まだ表示するものがありません</p>`);
 }
 // 全銘柄の日足のそろい具合(売買のない日として確かめ済みの銘柄も数える。v11.9)
@@ -489,7 +537,7 @@ function candidates(){
   if (!snap.decide) return `<p class="empty">まだPCから届いていません</p>`;
   const rows = CANDS.map((c, k) => `<button class="row" onclick="openCand(${k})" aria-label="${esc(c.name || c.code)}の詳しい中身を開く">
       <span class="main"><span class="name"><span class="code">${esc(c.code)}</span>${esc(c.name || "")}</span>
-      <span class="line">${candLine(c)}</span><span class="sub">${esc(c.why)}</span>
+      <span class="line">${candLine(c)}${sakaTxt(c) ? "・" + sakaTxt(c) : ""}</span><span class="sub">${esc(c.why)}</span>
       ${c.record ? `<span class="sub">${esc(REC[c.record.decision] || c.record.decision)}(${esc(mdhm(c.record.at))})</span>` : ""}</span>
       ${tag(c.status)}<span class="chev" aria-hidden="true">›</span></button>`).join("");
   return `<section class="card list"><h2>今週の候補</h2>${rows || `<p class="empty">期限内の候補はありません</p>`}</section>
@@ -1132,7 +1180,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v12.1";
+const APP_VERSION = "v12.2";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
