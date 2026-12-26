@@ -344,7 +344,10 @@ window.act = (k, t) => {
     approve: ["この計画を承認しますか", "計画に「採用」と記録します。注文は証券会社のアプリで出してください。", "承認する"],
     skip: ["この計画を見送りますか", "計画に「見送り」と記録します。", "見送る"],
     cand_order: ["指値を入れたと記録しますか", "この画面からは注文しません。SBIのアプリで指値を入れたことを記録します。", "記録する"],
-    cand_skip: ["この候補を見送ると記録しますか", "記録するだけです。成績タブの「候補の判断の記録」に数えます。", "記録する"]
+    cand_skip: ["この候補を見送ると記録しますか", "記録するだけです。成績タブの「候補の判断の記録」に数えます。", "記録する"],
+    ea_stop_new: ["EA の新規を止めますか", "PCを通して、1〜2分で EA が新しく入らなくなります。持っている建玉は決めた時刻に手じまいます。解除するまで止まったままです。", "新規を止める", true],
+    ea_flatten: ["EA を全部決済して止めますか", "PCを通して、1〜2分で EA の建玉を成行で決済し、新規も止めます。PCが動いていないときは届かないので、楽天のMT4アプリで決済してください。", "全部決済して止める", true],
+    ea_release: ["EA の停止を解除しますか", "次の回から EA が新しく入れるようになります。", "解除する"]
   }[k];
   send(k, t || null, ...A);
 };
@@ -442,6 +445,22 @@ function weekCard(w){
     ${stat("決まりを守った", w.kept_n ? `${w.kept}/${w.kept_n}回` : "—", "損を上限の1.1倍以内")}</div>
     <p class="note">R=損益÷その取引の損の上限。+1Rは「損の上限と同じだけ勝った」。月曜からの手じまいを数えます。</p></section>`;
 }
+// EA(自動売買)の停止・全部決済・解除(本番前の守り C、v12.4)。注文はここからは出さない(止めるだけ)
+function eaCard(){
+  const e = snap.ea;
+  if (!e || e.error) return "";
+  const age = e.ea_state_age_s, alive = age != null && age < 180;
+  const state = e.flatten ? "全部決済して止める" : e.stop_new ? "新規を止めている" : "動ける";
+  return `<section class="card"><h2>自動売買(EA)</h2><div class="stats">
+    ${stat("状態", state, e.ea_stopped ? `EA の線で停止:${esc(e.ea_stopped)}` : "")}
+    ${stat("建玉", `${e.positions || 0}件`, "")}
+    ${stat("EA の記録", alive ? "届いている" : "届いていない", age != null ? `${Math.round(age / 60)}分前` : "MT4 が動いていない")}</div>
+    <div class="btns">${(e.stop_new || e.flatten)
+      ? `<button class="btn" onclick="act('ea_release')">解除する</button>`
+      : `<button class="btn" onclick="act('ea_stop_new')">新規を止める</button>`}
+     <button class="btn" onclick="act('ea_flatten')">全部決済して止める</button></div>
+    <p class="note">PCを通して EA に伝えます。PCが止まっているときは届きません。そのときは楽天のMT4アプリで決済してください。</p></section>`;
+}
 function today(){
   const st = snap.status || {}, p = pcLine(), t = D().today || {};
   return head("今日")
@@ -452,6 +471,7 @@ function today(){
   + ((t.holdings || []).length ? holdCard(t) : "")
   + (t.long_term ? longCard(t.long_term) : "")
   + (t.week ? weekCard(t.week) : "")
+  + eaCard()
   + `<div class="btns">${st.paused
       ? `<button class="btn" onclick="act('resume')">休みを取り消す</button>`
       : `<button class="btn" onclick="act('pause_tonight')">今夜は休む</button>`}
@@ -1186,7 +1206,8 @@ function perfCard(title, p, note){
 function perf(){
   const t = D().today || {}, pf = D().perf || {};
   const name = { pause_tonight: "今夜は休む", resume: "休みを取り消す", approve: "承認", skip: "見送り", refresh: "最新にする",
-                 cand_order: "指値を入れた(記録)", cand_skip: "候補を見送った(記録)" };
+                 cand_order: "指値を入れた(記録)", cand_skip: "候補を見送った(記録)",
+                 ea_stop_new: "EA の新規を止める", ea_flatten: "EA を全部決済して止める", ea_release: "EA の停止を解除" };
   const st = { new: "待ち", done: "反映", rejected: "取り消し" };
   let h = head("成績");
   if (t.week) h += perfCard("今週", t.week);
@@ -1220,7 +1241,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v12.3";
+const APP_VERSION = "v12.4";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
