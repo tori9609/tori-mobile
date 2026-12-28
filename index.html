@@ -197,10 +197,12 @@ const CACHE = "tori-cache-v1";
 const ALIAS = { home: "today", log: "perf", fut: "short", swing: "mid" };
 const tabOf = () => { const t = location.hash.slice(1) || "today"; return ALIAS[t] || t; };
 let snap = {}, cmds = [], tab = tabOf(), loaded = false;
-// 短期・中期・長期の画面ごとの商品の切り替え(v13.0)
-const PRODS = [["stock", "個別株"], ["fut", "先物"], ["fx", "FX"]];
+// 短期・中期・長期の画面ごとの商品の切り替え(v13.0)。中期・長期は先物を外し、FXを外貨(レバレッジなし)にした(v13.1)
+const PRODS_SHORT = [["stock", "個別株"], ["fut", "先物"], ["fx", "FX"]];
+const PRODS_HOLD = [["stock", "個別株"], ["gaika", "外貨"]];
+const prodsOf = h => h === "short" ? PRODS_SHORT : PRODS_HOLD;
 const PROD0 = { short: "fx", mid: "stock", long: "stock" };
-const prodOf = h => { const v = localStorage.getItem("tori-prod-" + h); return PRODS.some(([k]) => k === v) ? v : PROD0[h]; };
+const prodOf = h => { const v = localStorage.getItem("tori-prod-" + h); return prodsOf(h).some(([k]) => k === v) ? v : PROD0[h]; };
 
 const getJSON = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const setJSON = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -608,12 +610,12 @@ function pickOrder(x){
   return { type: o.type || typeFrom(o.text), side: o.side, qty: o.qty != null ? o.qty + (o.unit || "") : null,
     limit: o.limit, stop: o.stop, target: o.target, period: o.period || (o.until ? md(o.until) + "まで" : null), text: o.text };
 }
-function orderBox(o){
+function orderBox(o, where = "SBI"){
   const v = x => x == null || x === "" ? "—" : typeof x === "number" ? pr(x) : esc(x);
   const rows = [["型", o.type], ["売買", o.side], ["数量", o.qty], ["指値", o.limit], ["逆指値(損切り)", o.stop],
     ...(o.target != null ? [["利確の指値", o.target]] : []), ["期間", o.period]].filter(([l, x]) => l !== "売買" || x);
   return `<dl class="kv">${rows.map(([l, x]) => `<dt>${l}</dt><dd>${v(x)}</dd>`).join("")}</dl>
-    ${o.text ? `<p class="order note"><b>SBIに入れる内容</b>(上の項目と違うときは、こちらに合わせる)<br>${esc(o.text)}</p>` : ""}`;
+    ${o.text ? `<p class="order note"><b>${where}に入れる内容</b>(上の項目と違うときは、こちらに合わせる)<br>${esc(o.text)}</p>` : ""}`;
 }
 const REC = { cand_order: "指値を入れた", cand_skip: "見送った" };
 function candidates(){
@@ -727,16 +729,16 @@ function screenLedger(){
 // ---------- 短期・中期・長期(v13.0) ----------
 function prodSeg(h){
   const p = prodOf(h);
-  return `<div class="seg" role="group" aria-label="商品の切り替え">${PRODS.map(([k, n]) =>
+  return `<div class="seg" role="group" aria-label="商品の切り替え">${prodsOf(h).map(([k, n]) =>
     `<button aria-pressed="${p === k}" onclick="setProd('${h}','${k}')">${n}</button>`).join("")}</div>`;
 }
 const noData = title => `<section class="card list"><h2>${esc(title)}</h2><p class="empty">まだデータがありません</p></section>`;
 // 中期・長期の候補(PCの区画 picks)。1件ごとに注文の中身を出す。発注はしない
-function pickCard(title, list){
+function pickCard(title, list, where){
   if (!list || !list.length) return noData(title);
   return `<section class="card list"><h2>${esc(title)}</h2>${list.map(x => `<div class="row" style="display:block">
     <div class="main"><span class="name">${x.code ? `<span class="code">${esc(x.code)}</span>` : ""}${esc(x.name || "")} ${tag(x.status)}</span>
-    ${x.why ? `<span class="sub">${esc(x.why)}</span>` : ""}</div>${orderBox(pickOrder(x))}</div>`).join("")}</section>`;
+    ${x.why ? `<span class="sub">${esc(x.why)}</span>` : ""}</div>${orderBox(pickOrder(x), where)}</div>`).join("")}</section>`;
 }
 const picks = (h, p) => snap.picks?.[h]?.[p];
 // 短期=自動売買の結果(PCの区画 auto。今は紙上とデモ)
@@ -769,10 +771,8 @@ function short(){
 }
 function mid(){
   const p = prodOf("mid");
-  const h = p === "stock" ? candidates() + holdingsView()
-    : p === "fut" ? pickCard("中期の候補", picks("mid", "fut")) + breadthCard()
-    : pickCard("中期の候補", picks("mid", "fx"));
-  return head("中期") + prodSeg("mid") + h + `<p class="note">注文はこの画面からは出ません。SBIのアプリで出してください。</p>`;
+  const h = p === "stock" ? candidates() + holdingsView() + breadthCard() : pickCard("外貨の候補", picks("mid", "gaika"), "証券会社");
+  return head("中期") + prodSeg("mid") + h + `<p class="note">注文はこの画面からは出ません。証券会社のアプリで出してください。</p>`;
 }
 function longCheck(){
   const ck = snap.picks?.long?.check;
@@ -788,9 +788,8 @@ function long(){
     h = pickCard("長期の候補", picks("long", "stock") || D().long_candidates)
       + (t.long_term ? longCard(t.long_term) : "")
       + (keep.length || (t.funds || []).length ? holdCard(t, keep, true, "長く持っている分") : "")
-      + longCheck() + (k ? sakaStocks(k) : "") + paperCard(snap.methods?.adoption?.long_term_paper);
-  } else if (p === "fut") h = pickCard("長期の候補", picks("long", "fut")) + sakaCard();
-  else h = pickCard("長期の候補", picks("long", "fx"));
+      + longCheck() + sakaCard() + (k ? sakaStocks(k) : "") + paperCard(snap.methods?.adoption?.long_term_paper);
+  } else h = pickCard("外貨の候補", picks("long", "gaika"), "証券会社");
   return head("長期") + prodSeg("long") + h + `<p class="note">注文はこの画面からは出ません。証券会社のアプリで出してください。</p>`;
 }
 
@@ -1323,7 +1322,7 @@ function render(){
   drawTabbar();
 }
 window.addEventListener("hashchange", () => { tab = tabOf(); window.scrollTo(0, 0); render(); });
-const APP_VERSION = "v13.0";
+const APP_VERSION = "v13.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
   .then(r => r.update()).catch(() => {});
 start();
