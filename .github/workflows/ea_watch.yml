@@ -1,0 +1,46 @@
+# EA の外からの見張り(本番前の守り C、2026-12-26)。平日 7:50〜11:10(日本時間)に10分ごと、PC の合図が10分より古ければ Discord へ。
+# secret:DISCORD_WEBHOOK_URL(本人が Settings → Secrets and variables → Actions に入れる)。Supabase は config.js の公開用の鍵だけを使う。
+name: ea-watch
+
+on:
+  schedule:
+    - cron: "50 22 * * 0-4"           # 7:50 JST(月〜金)
+    - cron: "*/10 23 * * 0-4"         # 8:00〜8:50 JST
+    - cron: "*/10 0,1 * * 1-5"        # 9:00〜10:50 JST
+    - cron: "0,10 2 * * 1-5"          # 11:00・11:10 JST
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ea-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/ea_watch.py
+            config.js
+          sparse-checkout-cone-mode: false
+      - name: 前の回の状態を戻す
+        uses: actions/cache/restore@v4
+        with:
+          path: .ea_state.json
+          key: ea-state-${{ github.run_id }}
+          restore-keys: ea-state-
+      - name: 合図の古さを見る
+        run: python3 tools/ea_watch.py --state .ea_state.json
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      - name: 状態を次の回へ渡す
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ea_state.json
+          key: ea-state-${{ github.run_id }}
