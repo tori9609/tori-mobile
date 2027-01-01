@@ -24,7 +24,7 @@ step('文法(index.html の中のJS・sw.js・config.js)', ng => {
   }
 });
 
-// 2. データが空でも、5つのタブの画面が作れるか(通信はせず、ブラウザの部品は形だけ用意する)
+// 2. データが空でも、すべてのタブの画面が作れるか(通信はせず、ブラウザの部品は形だけ用意する)
 step('データが空でも各タブの画面が作れる', ng => {
   const el = () => ({ innerHTML: '', textContent: '', hidden: false, style: {}, classList: { add() {}, remove() {}, toggle() {} },
     addEventListener() {}, querySelector: () => el(), querySelectorAll: () => [], scrollIntoView() {} });
@@ -36,7 +36,10 @@ step('データが空でも各タブの画面が作れる', ng => {
     document: { querySelector: () => el(), getElementById: () => el(), body: el(), documentElement: el(), addEventListener() {}, removeEventListener() {} } };
   ctx.window = ctx;
   vm.createContext(ctx);
-  vm.runInContext(js + ';globalThis.__pages = { today, fut, swing, news, perf };', ctx);
+  // タブの一覧は render() の中の pages から読む(タブが増減しても直さずに済むように)
+  const pages = js.match(/function render\(\)\s*\{\s*const pages = (\{[^}]*\})/)?.[1];
+  if (!pages) { ng.push('render() の中に pages の一覧が見つかりません'); return; }
+  vm.runInContext(js + `;globalThis.__pages = ${pages};`, ctx);
   for (const [k, f] of Object.entries(ctx.__pages)) {
     try { const h = f(); if (typeof h !== 'string' || !h) ng.push(`${k}: 画面の中身が空です`); } catch (e) { ng.push(`${k}: ${e.message}`); }
   }
